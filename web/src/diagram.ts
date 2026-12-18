@@ -1,11 +1,12 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { Config } from './model';
 import { Unit } from './units';
 
 @Component({
   selector: 'bhr-diagram',
   imports: [DecimalPipe],
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <svg viewBox="-154 -123 308 276" role="img" aria-label="Borehole cross section to scale">
       <defs>

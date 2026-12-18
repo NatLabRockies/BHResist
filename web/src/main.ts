@@ -1,5 +1,5 @@
 import { DecimalPipe, KeyValuePipe } from '@angular/common';
-import { Component, signal, viewChildren } from '@angular/core';
+import { ChangeDetectionStrategy, Component, signal, viewChildren } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { Diagram } from './diagram';
@@ -13,6 +13,7 @@ type InputError = string | { temperatureRange: [number, number] } | { field: Num
 @Component({
   selector: 'bhr-app',
   imports: [FormsModule, DecimalPipe, KeyValuePipe, Diagram, Icon, NumberField],
+  changeDetection: ChangeDetectionStrategy.Eager,
   templateUrl: './app.html',
 })
 class App {

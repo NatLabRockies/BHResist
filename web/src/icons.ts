@@ -1,4 +1,4 @@
-import { Component, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 
 const paths = {
   book: 'M12 6C9 4 6 4 2 5v14q5-2 10 1 5-3 10-1V5q-6-1-10 1v14',
@@ -16,6 +16,7 @@ const paths = {
 
 @Component({
   selector: 'bhr-icon',
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
     stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <path [attr.d]="paths[name()]"/>

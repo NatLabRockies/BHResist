@@ -1,4 +1,4 @@
-import { Component, computed, input, model } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Icon } from './icons';
 import { Unit } from './units';
@@ -21,6 +21,7 @@ function touches(a: number, b: number) {
   selector: 'bhr-number',
   imports: [FormsModule, Icon],
   host: { '[class.with-presets]': 'presets().length > 0' },
+  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (presets().length) {
       <label>{{ presetLabel() }}

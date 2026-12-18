@@ -4,7 +4,7 @@ The static Angular app runs the repository's Python implementation in a Pyodide 
 
 ## Run locally
 
-Use Node.js 24, pnpm 11 (pinned in `package.json`) and uv. From this directory run
+Use Node.js 24.15 or later, pnpm 12 (pinned in `package.json`), and uv. From this directory run
 
 ```sh
 pnpm install --frozen-lockfile
