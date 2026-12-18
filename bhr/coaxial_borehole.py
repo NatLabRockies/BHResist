@@ -5,7 +5,7 @@ from scp.base_fluid import BaseFluid
 from bhr.fluid import resolve_fluid
 from bhr.geometry import validate_annulus
 from bhr.pipe import Pipe
-from bhr.utilities import coth, smoothing_function
+from bhr.utilities import coth, smoothing_function, validate_flow_rate
 
 
 class Coaxial:
@@ -83,16 +83,33 @@ class Coaxial:
         self.inner_pipe.set_fluid(self.fluid)
         self.outer_pipe.set_fluid(self.fluid)
 
-    def re_annulus(self, m_dot, temp):
+    def re_annulus(self, m_dot: float, temp: float) -> float:
         """
-        Reynolds number for annulus flow
+        Calculate the annular Reynolds number from mass flow.
 
-        :param m_dot: mass flow rate, kg/s
-        :param temp: temperature, C
-        :return: Reynolds number
+        :param m_dot: total borehole mass flow rate, kg/s
+        :param temp: fluid temperature, °C
+        :return: dimensionless annular Reynolds number
+        :raises ValueError: if the flow rate is negative or nonfinite
         """
-
+        validate_flow_rate("m_dot", m_dot)
         return 4 * m_dot / (self.fluid.mu(temp) * self.annular_wetted_perimeter)
+
+    def vdot_to_re_annulus(self, v_dot: float, temp: float) -> float:
+        """
+        Calculate the annular Reynolds number from volumetric flow.
+
+        Both passages carry the full borehole flow. For the inner pipe,
+        use ``inner_pipe.vdot_to_re(v_dot, temp)``.
+
+        :param v_dot: total borehole volumetric flow rate, m³/s
+        :param temp: fluid temperature, °C
+        :return: dimensionless annular Reynolds number
+        :raises ValueError: if the flow rate is negative or nonfinite
+        """
+        validate_flow_rate("v_dot", v_dot)
+        m_dot = self.fluid.density(temp) * v_dot
+        return self.re_annulus(m_dot, temp)
 
     def laminar_nusselt_annulus(self):
         """

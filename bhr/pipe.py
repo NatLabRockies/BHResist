@@ -3,7 +3,7 @@ from math import isfinite, log, pi
 from scp.base_fluid import BaseFluid
 
 from bhr.fluid import resolve_fluid
-from bhr.utilities import inch_to_m, smoothing_function
+from bhr.utilities import inch_to_m, smoothing_function, validate_flow_rate
 
 
 def _cubic_hermite(x: float, x0: float, x1: float, y0: float, y1: float, slope0: float, slope1: float) -> float:
@@ -106,14 +106,32 @@ class Pipe:
 
     def mdot_to_re(self, m_dot: float, temp: float) -> float:
         """
-        Computes Reynolds number based on mass flow rate.
+        Calculate the Reynolds number from the mass flow through one pipe.
 
-        :param m_dot: mass flow rate, in kg/s
-        :param temp: temperature, in C
-        :return: Reynolds number, dimensionless
+        For a parallel double U-tube, pass half the total borehole mass flow.
+
+        :param m_dot: mass flow rate through one circuit, kg/s
+        :param temp: fluid temperature, °C
+        :return: dimensionless Reynolds number
+        :raises ValueError: if the flow rate is negative or nonfinite
         """
-
+        validate_flow_rate("m_dot", m_dot)
         return 4 * m_dot / (self.fluid.mu(temp) * pi * self.pipe_inner_diameter)
+
+    def vdot_to_re(self, v_dot: float, temp: float) -> float:
+        """
+        Calculate the Reynolds number from the volumetric flow through one pipe.
+
+        For a parallel double U-tube, pass half the total borehole volumetric flow.
+
+        :param v_dot: volumetric flow rate through one circuit, m³/s
+        :param temp: fluid temperature, °C
+        :return: dimensionless Reynolds number
+        :raises ValueError: if the flow rate is negative or nonfinite
+        """
+        validate_flow_rate("v_dot", v_dot)
+        m_dot = self.fluid.density(temp) * v_dot
+        return self.mdot_to_re(m_dot, temp)
 
     def mdot_to_velocity(self, m_dot: float, temp: float) -> float:
         """
