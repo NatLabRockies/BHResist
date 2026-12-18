@@ -8,7 +8,9 @@ BHResist is intended to be a lightweight library that can be imported into other
 
 ## Web calculator
 
-The [Angular and Pyodide calculator](web/README.md) runs BHResist in the browser. Start with a single U-tube, parallel double U-tube or coaxial example, edit the inputs or load a CLI configuration, and export the calculated report as JSON.
+[Open the BHResist calculator](https://natlabrockies.github.io/BHResist/) to run calculations in your browser. Start with a single U-tube, parallel double U-tube or coaxial example, edit the inputs or load a CLI configuration, and export the calculated report as JSON.
+
+See the [web calculator guide](web/README.md) for input options, units and local setup.
 
 ## Command line
 

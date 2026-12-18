@@ -1,5 +1,7 @@
 # BHResist web calculator
 
+[Open the BHResist calculator](https://natlabrockies.github.io/BHResist/)
+
 The static Angular app runs the repository's Python implementation in a Pyodide worker. A static server delivers the app, Python runtime, fonts and packages. Calculations and files stay in the browser.
 
 ## Run locally
