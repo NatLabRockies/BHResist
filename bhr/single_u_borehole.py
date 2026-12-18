@@ -111,11 +111,12 @@ class SingleUBorehole(UTube):
         r_a = self.calc_total_internal_bh_resistance(m_dot, temp)
         r_b = self.calc_local_bh_resistance(m_dot, temp)
 
-        # Javed and Spitler (2016), Eqs. 3.12-3.14: R_1-2 = 4 R_a R_b / (4 R_b - R_a).
-        r_12 = (4 * r_a * r_b) / (4 * r_b - r_a)
+        return self.direct_coupling(r_a, r_b), r_b
 
-        resist_bh_direct_coupling = r_12
-        return resist_bh_direct_coupling, r_b
+    @staticmethod
+    def direct_coupling(r_a: float, r_b: float) -> float:
+        """Return R_1-2 from Javed and Spitler (2016), Eqs. 3.12-3.14."""
+        return (4 * r_a * r_b) / (4 * r_b - r_a)
 
     def calc_local_bh_resistance(self, m_dot: float, temp: float) -> float:
         """

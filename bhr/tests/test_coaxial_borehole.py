@@ -1,4 +1,4 @@
-from math import pi
+from math import log, pi
 from unittest import TestCase
 
 from scp import get_fluid
@@ -99,6 +99,36 @@ class TestCoaxialBorehole(TestCase):
         velocity = v_dot / (pi * (outer**2 - inner**2) / 4)
         expected = fluid.density(20) * velocity * (outer - inner) / fluid.mu(20)
         self.assertAlmostEqual(coax.vdot_to_re_annulus(v_dot=v_dot, temp=20), expected)
+
+    def test_laminar_annulus_pressure_loss(self):
+        coax = Coaxial(**self.inputs)
+        self.assertEqual(coax.pressure_loss_annulus(0, 20), 0)
+        # Fully developed annular Poiseuille flow, independently evaluated using radii.
+        outer = coax.outer_pipe.pipe_inner_diameter / 2
+        inner = coax.inner_pipe.pipe_outer_diameter / 2
+        geometry = outer**4 - inner**4 - (outer**2 - inner**2) ** 2 / log(outer / inner)
+        volume_flow = 0.1 / coax.fluid.density(20)
+        expected = 8 * coax.fluid.mu(20) * coax.length * volume_flow / (pi * geometry)
+        self.assertAlmostEqual(coax.pressure_loss_annulus(0.1, 20), expected)
+
+    def test_narrow_annulus_pressure_loss(self):
+        # In the narrow-gap limit, the laminar Darcy factor approaches 96 / Re.
+        self.inputs.update(
+            outer_pipe_outer_diameter=0.068, outer_pipe_dimension_ratio=17, inner_pipe_outer_diameter=0.059999
+        )
+        coax = Coaxial(**self.inputs)
+        velocity = 0.01
+        density = coax.fluid.density(20)
+        diameter = coax.annular_hydraulic_diameter
+        flow = velocity * density * coax.annular_wetted_perimeter * diameter / 4
+        expected = 48 * coax.fluid.mu(20) * coax.length * velocity / diameter**2
+        self.assertAlmostEqual(coax.pressure_loss_annulus(flow, 20) / expected, 1.0)
+
+    def test_annulus_pressure_loss_at_higher_flows(self):
+        coax = Coaxial(**self.inputs)
+        # Transition and turbulent flow using the corrected Reynolds number.
+        self.assertAlmostEqual(coax.pressure_loss_annulus(0.3, 20), 8973.196, delta=0.001)
+        self.assertAlmostEqual(coax.pressure_loss_annulus(0.5, 20), 26024.021, delta=0.001)
 
     def test_laminar_nusselt_annulus(self):
         coax = Coaxial(**self.inputs)

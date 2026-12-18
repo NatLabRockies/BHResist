@@ -1,0 +1,18 @@
+{
+  "borehole_type": "coaxial",
+  "borehole_diameter": 0.127,
+  "length": 200,
+  "grout_conductivity": 1.6,
+  "soil_conductivity": 2.0,
+  "fluid_type": "propylene_glycol",
+  "fluid_concentration": 0.2,
+  "boundary_condition": "uniform_heat_flux",
+  "coaxial": {
+    "inner_pipe_outer_diameter": 0.06,
+    "inner_pipe_dimension_ratio": 11,
+    "inner_pipe_conductivity": 0.4,
+    "outer_pipe_outer_diameter": 0.114,
+    "outer_pipe_dimension_ratio": 17,
+    "outer_pipe_conductivity": 0.4
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "borehole_type": "single_u_tube",
+  "borehole_diameter": 0.127,
+  "length": 200,
+  "grout_conductivity": 1.6,
+  "soil_conductivity": 2.0,
+  "fluid_type": "propylene_glycol",
+  "fluid_concentration": 0.2,
+  "boundary_condition": "uniform_heat_flux",
+  "single_u_tube": {
+    "pipe_outer_diameter": 0.032,
+    "pipe_dimension_ratio": 11,
+    "pipe_conductivity": 0.4,
+    "shank_space": 0.032
+  }
+}

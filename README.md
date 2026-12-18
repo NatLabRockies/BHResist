@@ -6,6 +6,18 @@ The public calculation methods accept total borehole mass flow rate. For a paral
 
 BHResist is intended to be a lightweight library that can be imported into other Python applications without bulky dependencies.
 
+## Command line
+
+Export editable examples and calculate Reynolds numbers, straight-pipe pressure loss and thermal resistance components at a mean fluid temperature of 20 °C and a total borehole mass flow of 0.5 kg/s.
+
+```sh
+bhresist export-examples ./examples
+bhresist report examples/double-u.json --temperature 20 --mass-flow-rate 0.5
+bhresist report examples/coaxial.json --temperature 20 --mass-flow-rate 0.5 --format json
+```
+
+From a source checkout, prefix each command with `uv run`. The export command creates the destination directory and refuses to overwrite existing files. The [command-line guide](docs/cli.rst) covers all three configurations, input units, standard input, and the JSON report.
+
 ## Fluid properties
 
 BHResist uses the public fluid API provided by SecondaryCoolantProps 1.5 or newer. Built-in fluids can be selected with the `fluid_type` and `fluid_concentration` initializer arguments.
