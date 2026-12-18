@@ -1,0 +1,29 @@
+{
+  "name": "bhresist-web",
+  "private": true,
+  "packageManager": "pnpm@12.30.1",
+  "scripts": {
+    "bundle": "uv run --locked --project .. python scripts/bundle.py",
+    "start": "pnpm bundle && ng serve",
+    "build": "pnpm bundle && ng build --base-href ./",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@angular/common": "^22.3.4",
+    "@angular/compiler": "^22.3.4",
+    "@angular/core": "^22.3.4",
+    "@angular/forms": "^22.3.4",
+    "@angular/platform-browser": "^22.3.4",
+    "@fontsource-variable/inter": "^5.2.0",
+    "pyodide": "0.29.3",
+    "rxjs": "~7.8.2",
+    "tslib": "^2.8.1"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.2",
+    "@angular/cli": "^22.3.2",
+    "@angular/compiler-cli": "^22.3.4",
+    "@playwright/test": "^1.56.0",
+    "typescript": "~6.0.3"
+  }
+}

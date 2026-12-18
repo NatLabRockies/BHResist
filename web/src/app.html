@@ -1,0 +1,319 @@
+<header>
+  <div class="wrap mast">
+    <div class="brand"><img src="logo.svg" alt="" width="38" height="38">BHResist</div>
+    <nav>
+      <a href="https://bhresist.readthedocs.io/" target="_blank" rel="noopener" aria-label="Documentation">
+        <bhr-icon name="book"/><span>Documentation</span>
+      </a>
+      <a href="https://github.com/NatLabRockies/BHResist" target="_blank" rel="noopener" aria-label="GitHub">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 .5a11.8 11.8 0 0 0-3.73 23c.6.11.81-.25.81-.57v-2.2c-3.32.73-4.02-1.41-4.02-1.41-.54-1.38-1.32-1.75-1.32-1.75-1.08-.75.09-.73.09-.73 1.19.09 1.82 1.23 1.82 1.23 1.06 1.82 2.78 1.3 3.46.99.1-.77.42-1.3.76-1.6-2.65-.31-5.44-1.33-5.44-5.91 0-1.31.47-2.38 1.23-3.21-.12-.31-.53-1.53.12-3.18 0 0 1-.33 3.28 1.22a11.5 11.5 0 0 1 5.98 0c2.28-1.55 3.28-1.22 3.28-1.22.65 1.65.24 2.87.12 3.18.76.83 1.22 1.9 1.22 3.21 0 4.59-2.79 5.6-5.46 5.9.44.38.82 1.1.82 2.22v3.26c0 .32.22.69.82.57A11.8 11.8 0 0 0 12 .5"/>
+        </svg><span>GitHub</span>
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="toolbar">
+    <h1>Borehole calculator</h1>
+    <div class="units" role="group" aria-label="Unit system">
+      <button title="International System of Units" [attr.aria-pressed]="system() === 'SI'" (click)="switchSystem('SI')">SI</button>
+      <button title="Inch-pound units" [attr.aria-pressed]="system() === 'IP'" (click)="switchSystem('IP')">IP</button>
+    </div>
+    <div class="actions">
+      <button (click)="edit(editor)"><bhr-icon name="code"/>Input JSON</button>
+      <button class="primary" (click)="exportReport()" [disabled]="!report() || pending() || failure()">
+        <bhr-icon name="download"/>Export report
+      </button>
+    </div>
+  </div>
+  <div class="workspace">
+    <section class="card inputs" [class.ip]="system() === 'IP'">
+      <div class="heading">
+        <h2><bhr-icon name="sliders"/>Configuration</h2>
+        <button class="link" (click)="reset(kind())"><bhr-icon name="reset"/>Reset example</button>
+      </div>
+      <div class="group">
+        <h3>Borehole type</h3>
+        <div class="choices">
+          @for (type of types; track type.key) {
+            <button [attr.aria-pressed]="kind() === type.key" (click)="reset(type.key)">
+              <svg width="34" height="34" viewBox="-20 -20 40 40" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle r="18"/>
+                @switch (type.key) {
+                  @case ('single_u_tube') { <circle cx="-7" r="5"/><circle cx="7" r="5"/> }
+                  @case ('double_u_tube') {
+                    <circle cx="-6" cy="-6" r="4.1"/><circle cx="6" cy="-6" r="4.1"/>
+                    <circle cx="-6" cy="6" r="4.1"/><circle cx="6" cy="6" r="4.1"/>
+                  }
+                  @case ('coaxial') { <circle r="12.5"/><circle r="6"/> }
+                }
+              </svg>
+              {{ type.label }}
+            </button>
+          }
+        </div>
+      </div>
+      <div class="group">
+        <h3>Operating conditions</h3>
+        <div class="fields wide-first">
+          <label>Fluid
+            <select [ngModel]="config().fluid_type" (ngModelChange)="changeFluid($event)">
+              @for (fluid of fluids | keyvalue; track fluid.key) {
+                <option [value]="fluid.key">{{fluid.value}}</option>
+              }
+            </select>
+          </label>
+          <bhr-number label="Concentration" [unit]="percent" [disabled]="config().fluid_type === 'water'"
+                        [limits]="{ min: 0, max: 0.6 }"
+                        [value]="config().fluid_concentration" (valueChange)="setConfig('fluid_concentration', $event)"/>
+        </div>
+        <div class="fields wide-first flow-row">
+          <bhr-number [label]="volumetric() ? 'Volumetric flow rate' : 'Mass flow rate'"
+                      [unit]="flowDisplay()" [step]="flowSteps[flowUnit()]" [(value)]="flow" (valueChange)="schedule()">
+            <select aria-label="Flow rate unit" [ngModel]="flowUnit()" [disabled]="pending() || !ready()"
+                    (ngModelChange)="changeFlowUnit($event)">
+              @for (unit of units().flowOptions; track unit) {
+                <option [value]="unit" [disabled]="!canUseFlowUnit(unit)">{{ unit }}</option>
+              }
+            </select>
+          </bhr-number>
+          <bhr-number label="Temperature" [unit]="units().temperature"
+                        [limits]="temperatureLimits()"
+                        [(value)]="temperature" (valueChange)="schedule()"/>
+        </div>
+        @if (double()) { <p><em>Flow splits equally between the two parallel U-tubes.</em></p> }
+      </div>
+      <div class="group">
+        <h3>Borehole geometry</h3>
+        <div class="fields">
+          <bhr-number label="Borehole diameter" [unit]="units().diameter"
+                        [limits]="boreholeLimits()" [step]="system() === 'SI' ? 5 : 0.25"
+                        [value]="config().borehole_diameter" (valueChange)="setConfig('borehole_diameter', $event)"/>
+          <bhr-number label="Length" [unit]="units().length"
+                        [step]="system() === 'SI' ? 5 : 10"
+                        [value]="config().length" (valueChange)="setConfig('length', $event)"/>
+          @if (uTube(); as p) {
+            <bhr-number label="Pipe outer diameter" [unit]="units().diameter"
+                        [presets]="pipeSizes" presetLabel="Pipe size"
+                        [limits]="pipeLimits()" [step]="system() === 'SI' ? 1 : 0.0625"
+                        [value]="p.pipe_outer_diameter" (valueChange)="setUTube('pipe_outer_diameter', $event)"/>
+            <bhr-number label="Dimension ratio"
+                        [limits]="{ above: 2 }"
+                        [value]="p.pipe_dimension_ratio" (valueChange)="setUTube('pipe_dimension_ratio', $event)"/>
+            <bhr-number label="Shank spacing" [unit]="units().diameter"
+                        [limits]="spacingLimits()" [step]="system() === 'SI' ? 1 : 0.0625"
+                        [value]="p.shank_space" title="Distance from borehole center to pipe center" (valueChange)="setUTube('shank_space', $event)"/>
+            @if (double(); as d) {
+              <label>Inlet arrangement
+                <select [ngModel]="d.pipe_inlet_arrangement" (ngModelChange)="setUTube('pipe_inlet_arrangement', $event)">
+                  <option value="DIAGONAL">Diagonal</option><option value="ADJACENT">Adjacent</option>
+                </select>
+              </label>
+            }
+          }
+          @if (coaxial(); as p) {
+            <bhr-number label="Inner pipe OD" [unit]="units().diameter"
+                        [presets]="pipeSizes" presetLabel="Inner pipe size"
+                        [limits]="coaxialLimits().inner" [step]="system() === 'SI' ? 1 : 0.0625"
+                        [value]="p.inner_pipe_outer_diameter" (valueChange)="setCoaxial('inner_pipe_outer_diameter', $event)"/>
+            <bhr-number label="Outer pipe OD" [unit]="units().diameter"
+                        [presets]="pipeSizes" presetLabel="Outer pipe size"
+                        [limits]="coaxialLimits().outer" [step]="system() === 'SI' ? 1 : 0.0625"
+                        [value]="p.outer_pipe_outer_diameter" (valueChange)="setCoaxial('outer_pipe_outer_diameter', $event)"/>
+            <bhr-number label="Inner pipe DR"
+                        [limits]="{ above: 2 }"
+                        [value]="p.inner_pipe_dimension_ratio" (valueChange)="setCoaxial('inner_pipe_dimension_ratio', $event)"/>
+            <bhr-number label="Outer pipe DR"
+                        [limits]="coaxialLimits().ratio"
+                        [value]="p.outer_pipe_dimension_ratio" (valueChange)="setCoaxial('outer_pipe_dimension_ratio', $event)"/>
+          }
+        </div>
+      </div>
+      <details class="group">
+        <summary>Materials &amp; boundary condition<bhr-icon name="down"/></summary>
+        <div class="fields">
+          <bhr-number label="Grout conductivity" [unit]="units().conductivity"
+                        [step]="system() === 'SI' ? 0.05 : 0.025"
+                        [value]="config().grout_conductivity" (valueChange)="setConfig('grout_conductivity', $event)"/>
+          <bhr-number label="Soil conductivity" [unit]="units().conductivity"
+                        [step]="system() === 'SI' ? 0.05 : 0.025"
+                        [value]="config().soil_conductivity" (valueChange)="setConfig('soil_conductivity', $event)"/>
+          @if (uTube(); as p) {
+            <bhr-number label="Pipe conductivity" [unit]="units().conductivity"
+                        [step]="system() === 'SI' ? 0.05 : 0.025"
+                        [value]="p.pipe_conductivity" (valueChange)="setUTube('pipe_conductivity', $event)"/>
+          }
+          @if (coaxial(); as p) {
+            <bhr-number label="Inner pipe conductivity" [unit]="units().conductivity"
+                        [step]="system() === 'SI' ? 0.05 : 0.025"
+                        [value]="p.inner_pipe_conductivity" (valueChange)="setCoaxial('inner_pipe_conductivity', $event)"/>
+            <bhr-number label="Outer pipe conductivity" [unit]="units().conductivity"
+                        [step]="system() === 'SI' ? 0.05 : 0.025"
+                        [value]="p.outer_pipe_conductivity" (valueChange)="setCoaxial('outer_pipe_conductivity', $event)"/>
+          }
+          <label class="wide">Boundary condition
+            <select [ngModel]="config().boundary_condition" (ngModelChange)="setConfig('boundary_condition', $event)">
+              <option value="uniform_heat_flux">Uniform heat flux</option>
+              <option value="uniform_borehole_wall_temp">Uniform borehole wall temperature</option>
+            </select>
+          </label>
+        </div>
+      </details>
+    </section>
+
+    <div class="output" aria-live="polite" [attr.aria-busy]="pending()">
+      @if (failure()) {
+        <section class="card notice" role="alert"><h2>Unable to load Python</h2>
+          <p>Check your connection and reload the page to try again.</p>
+        </section>
+      } @else if (error()) {
+        <section class="card notice" role="alert"><h2>Check your inputs</h2><p>{{ errorMessage(error()) }}</p></section>
+      } @else if (report(); as r) {
+        <div class="overview">
+          <section class="card drawing">
+            <div class="heading">
+              <h2>Cross section</h2>
+              <button class="link" aria-label="Enlarge cross section" (click)="zoom.showModal()"><bhr-icon name="expand"/></button>
+            </div>
+            <bhr-diagram [config]="r.configuration" [diameterUnit]="units().diameter"/>
+          </section>
+          <section class="card results">
+            <div class="heading"><h2><bhr-icon name="chart"/>Results</h2>@if (pending()) { <span class="badge">Updating…</span> }</div>
+            <div class="hero">
+              Effective resistance <span>R<sub>b</sub>*</span>
+              <div><strong>{{ r.totals.effective * units().resistance.scale | number:'1.5-5' }}</strong> {{ units().resistance.label }}</div>
+            </div>
+            <dl>
+              <div><dt>Local resistance</dt><dd>{{ r.totals.local * units().resistance.scale | number:'1.5-5' }} <small>{{ units().resistance.label }}</small></dd></div>
+              <div><dt>Pressure loss</dt><dd>{{ r.hydraulics.pressure_loss_kpa * units().pressure.scale | number:'1.2-2' }} <small>{{ units().pressure.label }}</small></dd></div>
+              @if (r.hydraulics.reynolds_number !== undefined) {
+                <div><dt>Reynolds number</dt><dd>{{ r.hydraulics.reynolds_number | number:'1.0-0' }}</dd></div>
+              } @else {
+                <div><dt>Inner pipe Re</dt><dd>{{ r.hydraulics.inner_pipe_reynolds_number | number:'1.0-0' }}</dd></div>
+                <div><dt>Annulus Re</dt><dd>{{ r.hydraulics.annulus_reynolds_number | number:'1.0-0' }}</dd></div>
+              }
+            </dl>
+          </section>
+        </div>
+
+        <section class="card breakdown">
+          <div class="tabs">
+            @for (name of tabs; track name) {
+              <button [attr.aria-pressed]="name === tab()" (click)="tab.set(name)">{{ name }}</button>
+            }
+          </div>
+          @switch (tab()) {
+            @case ('Thermal resistance') {
+              <div class="panel">
+                <h2>Resistance breakdown</h2>
+                <div class="stack" aria-hidden="true">
+                  @for (term of components; track term.key) {
+                    <span [style.background]="term.color" [style.flex-grow]="100 * r.contributions[term.key] / r.totals.effective"></span>
+                  }
+                </div>
+                <table>
+                  <thead><tr><th>Component</th><th>{{ units().resistance.label }}</th><th>Share</th></tr></thead>
+                  <tbody>
+                    @for (term of components; track term.key) {
+                      <tr>
+                        <td>
+                          @if (term.key === 'axial_correction') {
+                            <span class="correction" (pointerleave)="$event.pointerType === 'mouse' && (tip.hidden = true)"
+                                  (document:keydown.escape)="tip.hidden = true">
+                              <button type="button" aria-describedby="axial-tip"
+                                      (pointerenter)="$event.pointerType === 'mouse' && (tip.hidden = false)"
+                                      (focus)="tip.hidden = false" (blur)="tip.hidden = true"
+                                      (click)="tip.hidden = false">
+                                <i [style.background]="term.color"></i>{{ term.name }}
+                                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
+                                     stroke-width="1.6" aria-hidden="true">
+                                  <circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 5.5v1.8"/>
+                                </svg>
+                              </button>
+                              <span #tip id="axial-tip" role="tooltip" hidden>
+                                Accounts for changes in fluid temperature along the borehole and thermal short-circuiting
+                                between {{ coaxial() ? 'the inner pipe and the annulus' : 'the downward and upward flows in the U-tube legs' }}.
+                              </span>
+                            </span>
+                          } @else {
+                            <i [style.background]="term.color"></i>{{ term.name }}
+                          }
+                        </td>
+                        <td>{{ r.contributions[term.key] * units().resistance.scale | number:'1.6-6' }}</td>
+                        <td>{{ r.contributions[term.key] / r.totals.effective * 100 | number:'1.1-1' }}%</td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+                  @if (coaxial()) { <p><em>Convection and conduction refer to the annulus and outer pipe.</em></p> }
+              </div>
+            }
+            @case ('Hydraulics') {
+              <div class="panel">
+                <h2>Flow and pressure loss</h2>
+                <dl>
+                  <div><dt>Total mass flow</dt><dd>{{ r.mass_flow_rate_kg_s * units().mass.scale | number:'1.0-7' }} {{ units().mass.label }}</dd></div>
+                  <div><dt>Total volumetric flow</dt><dd>{{ volumeFlow() * units().volume.scale | number:'1.0-6' }} {{ units().volume.label }}</dd></div>
+                  @if (r.hydraulics.reynolds_number !== undefined) {
+                    <div><dt>Flow per U-tube</dt><dd>{{ r.circuit_mass_flow_rate_kg_s * units().mass.scale | number:'1.0-7' }} {{ units().mass.label }}</dd></div>
+                    <div><dt>Reynolds number per U-tube</dt><dd>{{ r.hydraulics.reynolds_number | number:'1.2-2' }}</dd></div>
+                  } @else {
+                    <div><dt>Inner pipe Reynolds number</dt><dd>{{ r.hydraulics.inner_pipe_reynolds_number | number:'1.2-2' }}</dd></div>
+                    <div><dt>Annulus Reynolds number</dt><dd>{{ r.hydraulics.annulus_reynolds_number | number:'1.2-2' }}</dd></div>
+                    <div><dt>Inner pipe pressure loss</dt><dd>{{ r.hydraulics.inner_pipe_pressure_loss_kpa! * units().pressure.scale | number:'1.5-5' }} {{ units().pressure.label }}</dd></div>
+                    <div><dt>Annulus pressure loss</dt><dd>{{ r.hydraulics.annulus_pressure_loss_kpa! * units().pressure.scale | number:'1.5-5' }} {{ units().pressure.label }}</dd></div>
+                  }
+                  <div><dt>Total pressure loss</dt><dd>{{ r.hydraulics.pressure_loss_kpa * units().pressure.scale | number:'1.5-5' }} {{ units().pressure.label }}</dd></div>
+                </dl>
+                  <p><em>Pressure loss includes straight pipe sections only.</em></p>
+              </div>
+            }
+            @default {
+              <div class="panel">
+                <h2>Model quantities ({{ units().resistance.label }})</h2>
+                <dl>
+                  @for (entry of details(r) | keyvalue; track entry.key) {
+                    <div><dt>{{ entry.key.replaceAll('_', ' ') }}{{ r.per_leg && entry.key in r.per_leg ? ' per leg' : '' }}</dt>
+                      <dd>{{ entry.value === null ? 'Undefined' : (entry.value * units().resistance.scale | number:'1.8-8') }}</dd></div>
+                  }
+                </dl>
+              </div>
+            }
+          }
+        </section>
+
+        <dialog #zoom aria-label="Enlarged cross section">
+          <div class="heading"><h2>Cross section</h2>
+            <button aria-label="Close drawing" class="link" (click)="zoom.close()"><bhr-icon name="close"/></button>
+          </div>
+          <bhr-diagram [config]="r.configuration" [diameterUnit]="units().diameter" prefix="zoom"/>
+        </dialog>
+      } @else {
+        <div class="card notice"><div class="spinner"></div>{{ ready() ? 'Calculating…' : 'Starting BHResist in your browser…' }}</div>
+      }
+    </div>
+  </div>
+  <footer>Calculations run locally in your browser with BHResist and Pyodide.</footer>
+</main>
+
+<dialog #editor aria-label="Input JSON" (close)="cancelImport()">
+  <div class="heading">
+    <h2>Input JSON</h2>
+    <button class="link" (click)="editor.close()" aria-label="Close editor"><bhr-icon name="close"/></button>
+  </div>
+  <p>Paste or open a BHResist configuration. JSON always uses meters, W/(m·K) and fractional concentrations. Temperature and flow come from the form.</p>
+  <div class="json-editor">
+    <pre aria-hidden="true" #highlight>@for (token of jsonTokens(); track $index) {<span [class]="token.kind">{{ token.text }}</span>}</pre>
+    <textarea [(ngModel)]="json" aria-label="Configuration JSON" spellcheck="false" autocapitalize="off"
+              (scroll)="highlight.scrollTop = $any($event.target).scrollTop"></textarea>
+  </div>
+  @if (importError()) { <p role="alert">{{ errorMessage(importError()) }}</p> }
+  <div class="actions">
+    <input type="file" accept=".json,application/json" hidden #file (change)="readFile(file)">
+    <button (click)="file.click()"><bhr-icon name="upload"/>Open file</button>
+    <button (click)="download('borehole', json())"><bhr-icon name="download"/>Save JSON</button>
+    <button class="primary" (click)="calculate(editor)" [disabled]="!ready() || failure()">Apply inputs</button>
+  </div>
+</dialog>
