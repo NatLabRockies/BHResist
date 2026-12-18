@@ -125,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         source = sys.stdin.read() if args.config == "-" else Path(args.config).read_text(encoding="utf-8")
         config = load_config(source)
-    except (OSError, ValueError, OverflowError) as exc:
+    except (OSError, TypeError, ValueError, OverflowError) as exc:
         parser.error(str(exc))
 
     try:

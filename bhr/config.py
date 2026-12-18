@@ -1,11 +1,12 @@
 """Read a built-in-fluid borehole configuration for the command line."""
 
 import json
-from math import isfinite, sqrt
+from math import isfinite
 
 from scp import available_fluids
 
 from bhr.enums import BoreholeType, BoundaryCondition, DoubleUPipeInletArrangement
+from bhr.geometry import validate_annulus, validate_shank_space
 from bhr.pipe import Pipe
 
 _COMMON = {"borehole_diameter", "length", "grout_conductivity", "soil_conductivity"}
@@ -23,7 +24,7 @@ def _unique_fields(pairs: list[tuple]) -> dict:
 
 def _check_fields(data: dict, expected: set[str], prefix: str = "") -> None:
     if not isinstance(data, dict):
-        raise ValueError(f"{prefix.rstrip('.') or 'Configuration'} must be a JSON object")
+        raise TypeError(f"{prefix.rstrip('.') or 'Configuration'} must be a JSON object")
     for key in sorted(data.keys() - expected):
         raise ValueError(f"Unknown field: {prefix}{key}")
     for key in sorted(expected - data.keys()):
@@ -52,8 +53,8 @@ def _check_geometry(kind: str, geometry: dict, diameter: float) -> None:
         outer = geometry["outer_pipe_outer_diameter"]
         if outer >= diameter:
             raise ValueError("outer_pipe_outer_diameter must be smaller than borehole_diameter")
-        if geometry["inner_pipe_outer_diameter"] >= Pipe.get_inner_dia(outer, geometry["outer_pipe_dimension_ratio"]):
-            raise ValueError("inner_pipe_outer_diameter must leave an open annulus inside the outer pipe")
+        outer_id = Pipe.get_inner_dia(outer, geometry["outer_pipe_dimension_ratio"])
+        validate_annulus(geometry["inner_pipe_outer_diameter"], outer_id)
         return
 
     double = kind == "double_u_tube"
@@ -66,18 +67,14 @@ def _check_geometry(kind: str, geometry: dict, diameter: float) -> None:
             raise ValueError("pipe_inlet_arrangement must be ADJACENT or DIAGONAL")
         geometry["pipe_inlet_arrangement"] = arrangement
 
-    pipe = geometry["pipe_outer_diameter"]
-    minimum = sqrt(pipe**2 / 2) if double else pipe / 2
-    maximum = (diameter - pipe) / 2
-    if not minimum <= geometry["shank_space"] <= maximum:
-        raise ValueError(f"{prefix}shank_space must keep pipes inside the borehole without overlap")
+    validate_shank_space(diameter, geometry["pipe_outer_diameter"], geometry["shank_space"], double=double)
 
 
 def load_config(source: str) -> dict:
     """Validate JSON and resolve defaults before calling Borehole.init_from_dict."""
     config = json.loads(source, object_pairs_hook=_unique_fields)
     if not isinstance(config, dict):
-        raise ValueError("Configuration must be a JSON object")
+        raise TypeError("Configuration must be a JSON object")
     kind = str(config.get("borehole_type", "")).lower()
     if kind.upper() not in BoreholeType.__members__:
         raise ValueError("borehole_type must be single_u_tube, double_u_tube or coaxial")

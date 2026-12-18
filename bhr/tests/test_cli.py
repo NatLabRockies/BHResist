@@ -1,12 +1,16 @@
 import json
+import re
 import sys
 from io import StringIO
+from math import sqrt
 from pathlib import Path
 
 import pytest
+from scp import get_fluid
 
 from bhr.borehole import Borehole
 from bhr.cli import main
+from bhr.config import load_config
 from bhr.single_u_borehole import SingleUBorehole
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
@@ -116,6 +120,46 @@ def test_invalid_config(filename, field, value, monkeypatch, capsys):
 
 
 @pytest.mark.parametrize(
+    ("filename", "spacing"),
+    [("single-u", 0.020), ("single-u", 0.055), ("double-u", 0.040 / sqrt(2)), ("double-u", 0.055)],
+)
+def test_report_at_pipe_contact(filename, spacing, monkeypatch, capsys):
+    config = json.loads((EXAMPLES / f"{filename}.json").read_text())
+    config["borehole_diameter"] = 0.150
+    config[config["borehole_type"]].update(pipe_outer_diameter=0.040, shank_space=spacing)
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(config)))
+    assert main(["report", "-", *POINT, "--format", "json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    bh = Borehole()
+    bh.init_from_dict(config)
+    assert result["totals"]["effective"] == pytest.approx(bh.calc_bh_resist(0.5, 20))
+
+
+def test_closed_annulus_is_input_error(monkeypatch, capsys):
+    config = json.loads((EXAMPLES / "coaxial.json").read_text())
+    # A 68 mm DR-17 pipe has a 60 mm ID, even if floating-point arithmetic rounds it up.
+    config["coaxial"].update(
+        outer_pipe_outer_diameter=0.068, outer_pipe_dimension_ratio=17, inner_pipe_outer_diameter=0.060
+    )
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(config)))
+    with pytest.raises(SystemExit) as error:
+        main(["report", "-", *POINT])
+    assert error.value.code == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert "open annulus" in captured.err
+
+
+def test_config_requires_json_objects():
+    with pytest.raises(TypeError, match="Configuration must be a JSON object"):
+        load_config("[]")
+    config = json.loads((EXAMPLES / "single-u.json").read_text())
+    config["single_u_tube"] = []
+    with pytest.raises(TypeError, match="single_u_tube must be a JSON object"):
+        load_config(json.dumps(config))
+
+
+@pytest.mark.parametrize(
     ("source", "message"),
     [
         ("{", "line 1"),
@@ -143,6 +187,23 @@ def test_invalid_operating_point(flag, value, capsys):
     captured = capsys.readouterr()
     assert not captured.out
     assert flag.removeprefix("--").replace("-", " ") in captured.err
+
+
+def test_reported_temperature_limits_are_accepted(tmp_path, capsys):
+    config = json.loads((EXAMPLES / "single-u.json").read_text())
+    config.update(fluid_type="ethyl_alcohol", fluid_concentration=0.2)
+    path = tmp_path / "alcohol.json"
+    path.write_text(json.dumps(config), encoding="utf-8")
+    args = ["report", str(path), "--mass-flow-rate", "0.5", "--temperature"]
+    with pytest.raises(SystemExit) as error:
+        main([*args, "-20"])
+    assert error.value.code == 2
+    limits = re.search(r"between (\S+) and (\S+) °C", capsys.readouterr().err)
+    assert limits
+    fluid = get_fluid("ethyl_alcohol", concentration=0.2)
+    assert tuple(map(float, limits.groups())) == (fluid.t_min, fluid.t_max)
+    for limit in limits.groups():
+        assert main([*args, limit]) == 0
 
 
 def test_text_wall_temperature(monkeypatch, capsys):

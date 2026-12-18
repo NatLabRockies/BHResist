@@ -341,7 +341,7 @@ class Borehole:
             raise OperatingPointError("Total mass flow rate must be finite and positive (kg/s)")
         fluid = model.fluid
         if not fluid.t_min <= temperature <= fluid.t_max:
-            raise OperatingPointError(f"Mean fluid temperature must be between {fluid.t_min:g} and {fluid.t_max:g} °C")
+            raise OperatingPointError(f"Mean fluid temperature must be between {fluid.t_min} and {fluid.t_max} °C")
 
         effective = self.calc_bh_resist(mass_flow_rate, temperature)
         circuit_flow = mass_flow_rate / 2 if isinstance(model, DoubleUTube) else mass_flow_rate
