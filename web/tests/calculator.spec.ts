@@ -28,6 +28,19 @@ function compare(actual: unknown, expected: unknown) {
   }
 }
 
+const resistanceTips = [
+  {
+    label: 'Effective resistance Rb*', id: 'effective-tip',
+    description: 'Local resistance (Rb) plus the axial temperature correction for changes in fluid temperature ' +
+      'along the borehole and heat exchange between the two flow paths.',
+  },
+  {
+    label: 'Local resistance Rb', id: 'local-tip',
+    description: 'Thermal resistance between the circulating fluid and the borehole wall at a given depth, ' +
+      'including fluid convection, pipe conduction, and grout conduction, before accounting for axial temperature variations.',
+  },
+];
+
 test.beforeEach(async ({ page }) => {
   await page.goto('./');
   await expect(page.locator('.hero')).toBeVisible({ timeout: 20000 });
@@ -48,11 +61,12 @@ for (const [name, file] of [['Single U-tube', 'single-u'], ['Double U-tube', 'do
     await expect(page.locator('.drawing')).toContainText('Ø 5 in');
     await expect(page.locator('.hero')).toContainText((expected.totals.effective * 1.73073466637).toFixed(5));
     await expect(page.locator('.hero')).toContainText('h·ft·°F/Btu');
-    await expect(page.locator('.results')).toContainText(
-      (expected.hydraulics.pressure_loss_kpa / 2.98906692).toFixed(2) + ' ft H₂O');
+    const pressure = (expected.hydraulics.pressure_loss_kpa / 2.98906692).toFixed(1) + ' ft H₂O';
+    await expect(page.locator('.results')).toContainText(pressure);
     await expect(page.locator('tbody')).toContainText((expected.contributions.grout * 1.73073466637).toFixed(6));
     await button('Hydraulics').click();
     await expect(page.locator('.panel')).toContainText('US gpm');
+    await expect(page.locator('.panel dd').last()).toHaveText(pressure);
     if (name === 'Coaxial') {
       await expect(page.locator('.panel')).toContainText(
         (expected.hydraulics.inner_pipe_pressure_loss_kpa / 2.98906692).toFixed(5) + ' ft H₂O');
@@ -66,6 +80,94 @@ for (const [name, file] of [['Single U-tube', 'single-u'], ['Double U-tube', 'do
     await expect(field('Mass flow rate')).toHaveValue('0.5');
     await expect(page.locator('.drawing')).toContainText('Ø 127 mm');
     compare(await exportedReport(page), expected);
+  });
+
+  test(name + ' shows resistance symbols and consistent hydraulic precision', async ({page}) => {
+    const button = (name: string) => page.getByRole('button', {name, exact: true});
+    await button(name).click();
+    const report = cli('../bhr/examples/' + file + '.json');
+    const h = report.hydraulics;
+    const pressure = h.pressure_loss_kpa.toFixed(1) + ' kPa';
+    const reynolds = name === 'Coaxial'
+      ? [h.inner_pipe_reynolds_number.toFixed(0), h.annulus_reynolds_number.toFixed(0)]
+      : [h.reynolds_number.toFixed(0)];
+    await expect(page.locator('.results dd').nth(1)).toHaveText(pressure);
+    await expect(page.locator('.results dd').filter({hasText: /^\d+$/})).toHaveText(reynolds);
+    const legs = name === 'Single U-tube' ? 2 : 4;
+    const pipeTerms = name === 'Coaxial' ? ['Rc,ao', 'Rp,a'] : ['Rconv/' + legs, 'Rcond/' + legs];
+    await expect(page.locator('tbody .symbol')).toHaveText([...pipeTerms, 'Rg', 'Rb* − Rb']);
+
+    await button('Hydraulics').click();
+    await expect(page.locator('.panel dl div').filter({hasText: 'Reynolds number'}).locator('dd')).toHaveText(reynolds);
+    await expect(page.locator('.panel dd').last()).toHaveText(pressure);
+    await button('Model details').click();
+    const symbol = (label: string) => page.locator('.panel dt button').filter({hasText: label}).locator('.symbol');
+    await expect(symbol('flow parameter').locator('sub')).toHaveText('v');
+    await expect(page.locator('.panel .symbol')).toHaveCount(
+      Object.keys({...report.network, ...report.per_leg, ...report.coaxial}).length);
+    await expect(page.locator('.panel .symbol:empty')).toHaveCount(0);
+    if (name === 'Single U-tube') {
+      await expect(symbol('direct coupling').locator('sub')).toHaveText('12');
+      await expect(symbol('leg to wall')).toHaveText('2Rb');
+      await expect(symbol('fluid pipe')).toHaveText('Rp');
+    } else if (name === 'Double U-tube') {
+      await expect(symbol('internal').locator('sup')).toHaveText('d');
+      await page.getByLabel('Inlet arrangement').selectOption('ADJACENT');
+      await expect(symbol('internal').locator('sup')).toHaveText('a');
+      await expect(page.locator('#model-internal')).toContainText('adjacent inlets');
+    } else {
+      await expect(symbol('internal')).toHaveText('Ra = R12');
+      await expect(symbol('series')).toHaveText('Ra + Rb');
+      await expect(symbol('annulus convection sum')).toHaveText('Rc,ai + Rc,ao');
+    }
+  });
+
+  test(name + ' explains each resistance symbol in the breakdown and model details', async ({page}) => {
+    await page.getByRole('button', {name, exact: true}).click();
+    await expect(page.locator('.output')).toHaveAttribute('aria-busy', 'false');
+    const coaxial = name === 'Coaxial';
+    const terms = page.locator('tbody button');
+    const convection = terms.first();
+    await expect(convection).toHaveAccessibleName(coaxial ? /^Annulus outer surface convection/ : /^Fluid convection/);
+    await expect(terms.nth(1)).toHaveAccessibleName(coaxial ? /^Outer pipe conduction/ : /^Pipe conduction/);
+    await expect(terms.nth(2)).toHaveAccessibleName(coaxial ? /^Grout conduction/ : /^Grout Rg$/);
+    const axial = terms.nth(3);
+    await expect(axial).toHaveAccessibleName(/^Axial temperature correction/);
+    if (coaxial) {
+      await expect(axial).toHaveAccessibleDescription(
+        /internal resistance \(Ra\).*conduction through the inner pipe wall with convection on both sides/);
+    } else {
+      await expect(axial).toHaveAccessibleDescription(/U-tube legs/);
+      await expect(axial).not.toHaveAccessibleDescription(/inner pipe/);
+    }
+    await convection.hover();
+    const tip = page.getByRole('tooltip');
+    if (coaxial) {
+      await expect(tip).toContainText('inner surface of the outer pipe');
+      await expect(tip).toContainText('c means convection, a means annulus, and o means the outer boundary');
+    } else {
+      await expect(tip).toContainText(name === 'Single U-tube' ? '2 legs act in parallel' : '4 legs act in parallel');
+    }
+    await page.keyboard.press('Escape');
+    await expect(tip).toBeHidden();
+    for (const tab of ['Thermal resistance', 'Model details']) {
+      await page.getByRole('button', {name: tab}).click();
+      const rows = page.locator('.panel tbody tr, .panel dt');
+      await expect(rows.first()).toBeVisible();
+      for (const row of await rows.all()) {
+        const trigger = row.getByRole('button');
+        await expect(trigger.locator('.symbol')).toBeVisible();
+        await expect(trigger).toHaveAccessibleDescription(/\S/);
+      }
+    }
+    if (coaxial) {
+      const inner = page.locator('[aria-describedby="model-annulus_inner_convection"]');
+      await inner.focus();
+      await expect(tip).toContainText('outside of the inner pipe');
+      await expect(tip).toContainText('i means the inner boundary');
+      await inner.press('Tab');
+      await expect(tip).toContainText('o means the outer boundary');
+    }
   });
 
   test(name + ' converts total volumetric flow before calculating the report', async ({ page }) => {
@@ -86,6 +188,26 @@ for (const [name, file] of [['Single U-tube', 'single-u'], ['Double U-tube', 'do
     await expect.poll(async () => Number(await mass.inputValue())).toBeCloseTo(expected.mass_flow_rate_kg_s, 8);
     compare(await exportedReport(page), expected);
   });
+
+  for (const {label, id, description} of resistanceTips) {
+    test(name + ' explains ' + label + ' in Results', async ({page}) => {
+      await page.setViewportSize({width: 980, height: 850});
+      await page.getByRole('button', {name, exact: true}).click();
+      await expect(page.locator('.output')).toHaveAttribute('aria-busy', 'false');
+      const trigger = page.getByRole('button', {name: label, exact: true});
+      const tip = page.locator('#' + id);
+      await expect(trigger.locator('sub')).toHaveText('b');
+      await expect(trigger).toHaveAccessibleDescription(description);
+      await trigger.hover();
+      await expect(tip).toBeInViewport({ratio: 1});
+      await page.keyboard.press('Escape');
+      await expect(tip).toBeHidden();
+      await trigger.focus();
+      await expect(tip).toBeVisible();
+      await trigger.press('Tab');
+      await expect(tip).toBeHidden();
+    });
+  }
 
   test(name + ' matches the CLI', async ({page}) => {
     await page.getByRole('button', { name, exact: true }).click();
@@ -178,11 +300,30 @@ test.describe('touchscreen', () => {
     }
   });
 
+  for (const {label, id} of resistanceTips) {
+    test(label + ' opens on tap and closes on an outside tap', async ({page}) => {
+      await page.getByRole('button', {name: label, exact: true}).tap();
+      await expect(page.locator('#' + id)).toBeInViewport({ratio: 1});
+      await page.getByText('Pressure loss', {exact: true}).tap();
+      await expect(page.locator('#' + id)).toBeHidden();
+    });
+  }
+
   test('the correction tooltip opens on tap and closes on an outside tap', async ({page}) => {
     await page.getByRole('button', { name: 'Axial temperature correction' }).tap();
     await expect(page.getByRole('tooltip')).toBeInViewport({ ratio: 1 });
     await page.getByText('Resistance breakdown').tap();
     await expect(page.getByRole('tooltip')).toBeHidden();
+  });
+
+  test('coaxial resistance help stays visible near the top of a phone screen', async ({page}) => {
+    await page.getByRole('button', {name: 'Coaxial', exact: true}).tap();
+    const trigger = page.getByRole('button', {name: /Annulus outer surface convection/});
+    await trigger.evaluate(el => el.scrollIntoView({block: 'start'}));
+    await trigger.tap();
+    await expect(page.getByRole('tooltip')).toBeInViewport({ratio: 1});
+    await expect(page.locator('#breakdown-convection')).toContainText('inner surface of the outer pipe');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   });
 });
 

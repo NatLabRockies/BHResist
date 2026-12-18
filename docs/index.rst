@@ -24,6 +24,14 @@ Fluid properties are supplied by SecondaryCoolantProps 1.5 or newer. Built-in
 and user-defined fluids created by its public ``scp.get_fluid`` API can be used
 directly by BHResist.
 
+Web calculator
+--------------
+
+`Open the BHResist calculator <https://natlabrockies.github.io/BHResist/>`_
+to calculate thermal resistance, pressure loss and Reynolds numbers in your
+browser. Start with an example or load a JSON configuration from the
+:doc:`command-line interface <cli>`.
+
 References
 ----------
 

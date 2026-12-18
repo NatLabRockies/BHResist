@@ -9,6 +9,8 @@ import { Icon } from './icons';
 import { tokenizeJson } from './json-highlight';
 import { Limits, NumberField } from './number-field';
 import { Config, examples, fluids, Kind, pipeSizes, Report, types } from './model';
+import { breakdownHelp, resistanceHelp } from './resistance-help';
+import { Tooltip } from './tooltip';
 import { FlowUnit, flowSteps, flowUnits, systems, Unit, volumeUnits } from './units';
 
 type InputError = string | { temperatureRange: [number, number] } | { field: NumberField };
@@ -20,7 +22,7 @@ type Coaxial = typeof examples.coaxial.coaxial;
 // including those from the worker and timers.
 @Component({
   selector: 'bhr-app',
-  imports: [FormsModule, DecimalPipe, KeyValuePipe, Diagram, Icon, NumberField],
+  imports: [FormsModule, DecimalPipe, KeyValuePipe, Diagram, Icon, NumberField, Tooltip],
   templateUrl: './app.html',
 })
 class App {
@@ -30,10 +32,12 @@ class App {
   protected readonly flowSteps = flowSteps;
   protected readonly percent = new Unit('%', 100);
   protected readonly tabs = ['Thermal resistance', 'Hydraulics', 'Model details'];
+  protected readonly breakdownHelp = breakdownHelp;
+  protected readonly resistanceHelp = resistanceHelp;
   protected readonly components = [
-    { key: 'convection', name: 'Fluid convection', color: '#3994ec' },
-    { key: 'pipe_conduction', name: 'Pipe conduction', color: '#7062da' },
-    { key: 'grout', name: 'Grout', color: '#10a496' },
+    { key: 'convection', name: 'Fluid convection', coaxialName: 'Annulus outer surface convection', color: '#3994ec' },
+    { key: 'pipe_conduction', name: 'Pipe conduction', coaxialName: 'Outer pipe conduction', color: '#7062da' },
+    { key: 'grout', name: 'Grout', coaxialName: 'Grout conduction', color: '#10a496' },
     { key: 'axial_correction', name: 'Axial temperature correction', color: '#f2a13d' },
   ] as const;
 

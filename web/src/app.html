@@ -171,6 +171,10 @@
       } @else if (error()) {
         <section class="card notice" role="alert"><h2>Check your inputs</h2><p>{{ errorMessage(error()) }}</p></section>
       } @else if (report(); as r) {
+        @let totalPressure = (r.hydraulics.pressure_loss_kpa * units().pressure.scale).toFixed(1);
+        @let re = r.hydraulics.reynolds_number?.toFixed(0);
+        @let innerRe = r.hydraulics.inner_pipe_reynolds_number?.toFixed(0);
+        @let annulusRe = r.hydraulics.annulus_reynolds_number?.toFixed(0);
         <div class="overview">
           <section class="card drawing">
             <div class="heading">
@@ -182,17 +186,35 @@
           <section class="card results">
             <div class="heading"><h2><bhr-icon name="chart"/>Results</h2>@if (pending()) { <span class="badge">Updating…</span> }</div>
             <div class="hero">
-              Effective resistance <span>R<sub>b</sub>*</span>
+              <bhr-tooltip tipId="effective-tip">
+                <span>Effective resistance <span class="symbol">R<sub>b</sub>*</span></span>
+                <span explanation>
+                  Local resistance (R<sub>b</sub>) plus the axial temperature correction for changes in fluid
+                  temperature along the borehole and heat exchange between the two flow paths.
+                </span>
+              </bhr-tooltip>
               <div><strong>{{ r.totals.effective * units().resistance.scale | number:'1.5-5' }}</strong> {{ units().resistance.label }}</div>
             </div>
             <dl>
-              <div><dt>Local resistance</dt><dd>{{ r.totals.local * units().resistance.scale | number:'1.5-5' }} <small>{{ units().resistance.label }}</small></dd></div>
-              <div><dt>Pressure loss</dt><dd>{{ r.hydraulics.pressure_loss_kpa * units().pressure.scale | number:'1.2-2' }} <small>{{ units().pressure.label }}</small></dd></div>
-              @if (r.hydraulics.reynolds_number !== undefined) {
-                <div><dt>Reynolds number</dt><dd>{{ r.hydraulics.reynolds_number | number:'1.0-0' }}</dd></div>
+              <div>
+                <dt>
+                  <bhr-tooltip tipId="local-tip">
+                    <span>Local resistance R<sub>b</sub></span>
+                    <span explanation>
+                      Thermal resistance between the circulating fluid and the borehole wall at a given depth,
+                      including fluid convection, pipe conduction, and grout conduction, before accounting for
+                      axial temperature variations.
+                    </span>
+                  </bhr-tooltip>
+                </dt>
+                <dd>{{ r.totals.local * units().resistance.scale | number:'1.5-5' }} <small>{{ units().resistance.label }}</small></dd>
+              </div>
+              <div><dt>Pressure loss</dt><dd>{{ totalPressure }} <small>{{ units().pressure.label }}</small></dd></div>
+              @if (re) {
+                <div><dt>Reynolds number</dt><dd>{{ re }}</dd></div>
               } @else {
-                <div><dt>Inner pipe Re</dt><dd>{{ r.hydraulics.inner_pipe_reynolds_number | number:'1.0-0' }}</dd></div>
-                <div><dt>Annulus Re</dt><dd>{{ r.hydraulics.annulus_reynolds_number | number:'1.0-0' }}</dd></div>
+                <div><dt>Inner pipe Re</dt><dd>{{ innerRe }}</dd></div>
+                <div><dt>Annulus Re</dt><dd>{{ annulusRe }}</dd></div>
               }
             </dl>
           </section>
@@ -206,6 +228,7 @@
           </div>
           @switch (tab()) {
             @case ('Thermal resistance') {
+              @let legs = 'double_u_tube' in r.configuration ? 4 : 2;
               <div class="panel">
                 <h2>Resistance breakdown</h2>
                 <div class="stack" aria-hidden="true">
@@ -219,27 +242,31 @@
                     @for (term of components; track term.key) {
                       <tr>
                         <td>
-                          @if (term.key === 'axial_correction') {
-                            <span class="correction" (pointerleave)="$event.pointerType === 'mouse' && (tip.hidden = true)"
-                                  (document:keydown.escape)="tip.hidden = true">
-                              <button type="button" aria-describedby="axial-tip"
-                                      (pointerenter)="$event.pointerType === 'mouse' && (tip.hidden = false)"
-                                      (focus)="tip.hidden = false" (blur)="tip.hidden = true"
-                                      (click)="tip.hidden = false">
-                                <i [style.background]="term.color"></i>{{ term.name }}
-                                <svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor"
-                                     stroke-width="1.6" aria-hidden="true">
-                                  <circle cx="10" cy="10" r="8"/><path d="M10 9v5M10 5.5v1.8"/>
-                                </svg>
-                              </button>
-                              <span #tip id="axial-tip" role="tooltip" hidden>
-                                Accounts for changes in fluid temperature along the borehole and thermal short-circuiting
-                                between {{ coaxial() ? 'the inner pipe and the annulus' : 'the downward and upward flows in the U-tube legs' }}.
+                          <bhr-tooltip [tipId]="'breakdown-' + term.key">
+                            <i [style.background]="term.color"></i>
+                            <span>
+                              {{ r.coaxial && 'coaxialName' in term ? term.coaxialName : term.name }}
+                              <span class="symbol">
+                                @switch (term.key) {
+                                  @case ('convection') {
+                                    @if (r.coaxial) { R<sub>c,ao</sub> } @else { R<sub>conv</sub>/{{ legs }} }
+                                  }
+                                  @case ('pipe_conduction') {
+                                    @if (r.coaxial) { R<sub>p,a</sub> } @else { R<sub>cond</sub>/{{ legs }} }
+                                  }
+                                  @case ('grout') { R<sub>g</sub> }
+                                  @case ('axial_correction') { R<sub>b</sub>* − R<sub>b</sub> }
+                                }
                               </span>
                             </span>
-                          } @else {
-                            <i [style.background]="term.color"></i>{{ term.name }}
-                          }
+                            <span explanation>
+                              {{ breakdownHelp(term.key, r) }}
+                              @if (r.coaxial && term.key === 'axial_correction') {
+                                The correction uses the internal resistance (R<sub>a</sub>), which combines
+                                conduction through the inner pipe wall with convection on both sides.
+                              }
+                            </span>
+                          </bhr-tooltip>
                         </td>
                         <td>{{ r.contributions[term.key] * units().resistance.scale | number:'1.6-6' }}</td>
                         <td>{{ r.contributions[term.key] / r.totals.effective * 100 | number:'1.1-1' }}%</td>
@@ -247,7 +274,6 @@
                     }
                   </tbody>
                 </table>
-                  @if (coaxial()) { <p><em>Convection and conduction refer to the annulus and outer pipe.</em></p> }
               </div>
             }
             @case ('Hydraulics') {
@@ -256,18 +282,18 @@
                 <dl>
                   <div><dt>Total mass flow</dt><dd>{{ r.mass_flow_rate_kg_s * units().mass.scale | number:'1.0-7' }} {{ units().mass.label }}</dd></div>
                   <div><dt>Total volumetric flow</dt><dd>{{ volumeFlow() * units().volume.scale | number:'1.0-6' }} {{ units().volume.label }}</dd></div>
-                  @if (r.hydraulics.reynolds_number !== undefined) {
+                  @if (re) {
                     <div><dt>Flow per U-tube</dt><dd>{{ r.circuit_mass_flow_rate_kg_s * units().mass.scale | number:'1.0-7' }} {{ units().mass.label }}</dd></div>
-                    <div><dt>Reynolds number per U-tube</dt><dd>{{ r.hydraulics.reynolds_number | number:'1.2-2' }}</dd></div>
+                    <div><dt>Reynolds number per U-tube</dt><dd>{{ re }}</dd></div>
                   } @else {
-                    <div><dt>Inner pipe Reynolds number</dt><dd>{{ r.hydraulics.inner_pipe_reynolds_number | number:'1.2-2' }}</dd></div>
-                    <div><dt>Annulus Reynolds number</dt><dd>{{ r.hydraulics.annulus_reynolds_number | number:'1.2-2' }}</dd></div>
+                    <div><dt>Inner pipe Reynolds number</dt><dd>{{ innerRe }}</dd></div>
+                    <div><dt>Annulus Reynolds number</dt><dd>{{ annulusRe }}</dd></div>
                     <div><dt>Inner pipe pressure loss</dt><dd>{{ r.hydraulics.inner_pipe_pressure_loss_kpa! * units().pressure.scale | number:'1.5-5' }} {{ units().pressure.label }}</dd></div>
                     <div><dt>Annulus pressure loss</dt><dd>{{ r.hydraulics.annulus_pressure_loss_kpa! * units().pressure.scale | number:'1.5-5' }} {{ units().pressure.label }}</dd></div>
                   }
-                  <div><dt>Total pressure loss</dt><dd>{{ r.hydraulics.pressure_loss_kpa * units().pressure.scale | number:'1.5-5' }} {{ units().pressure.label }}</dd></div>
+                  <div><dt>Total pressure loss</dt><dd>{{ totalPressure }} {{ units().pressure.label }}</dd></div>
                 </dl>
-                  <p><em>Pressure loss includes straight pipe sections only.</em></p>
+                <p><em>Pressure loss includes straight pipe sections only.</em></p>
               </div>
             }
             @default {
@@ -275,8 +301,41 @@
                 <h2>Model quantities ({{ units().resistance.label }})</h2>
                 <dl>
                   @for (entry of details(r) | keyvalue; track entry.key) {
-                    <div><dt>{{ entry.key.replaceAll('_', ' ') }}{{ r.per_leg && entry.key in r.per_leg ? ' per leg' : '' }}</dt>
-                      <dd>{{ entry.value === null ? 'Undefined' : (entry.value * units().resistance.scale | number:'1.8-8') }}</dd></div>
+                    <div>
+                      <dt>
+                        <bhr-tooltip [tipId]="'model-' + entry.key">
+                          <span>
+                            {{ entry.key.replaceAll('_', ' ') }}{{ r.per_leg && entry.key in r.per_leg ? ' per leg' : '' }}
+                            <span class="symbol">
+                              @switch (entry.key) {
+                                @case ('flow_parameter') { R<sub>v</sub> }
+                                @case ('direct_coupling') { R<sub>12</sub> }
+                                @case ('leg_to_wall') { 2R<sub>b</sub> }
+                                @case ('internal') {
+                                  R<sub>a</sub>@if (r.coaxial) { = R<sub>12</sub> }
+                                  @if ('double_u_tube' in r.configuration) {
+                                    <sup>{{ r.configuration.double_u_tube.pipe_inlet_arrangement === 'DIAGONAL' ? 'd' : 'a' }}</sup>
+                                  }
+                                }
+                                @case ('convection') { R<sub>conv</sub> }
+                                @case ('pipe_conduction') { R<sub>cond</sub> }
+                                @case ('fluid_pipe') { R<sub>p</sub> }
+                                @case ('inner_fluid_convection') { R<sub>c,i</sub> }
+                                @case ('inner_pipe_conduction') { R<sub>p,i</sub> }
+                                @case ('annulus_inner_convection') { R<sub>c,ai</sub> }
+                                @case ('annulus_outer_convection') { R<sub>c,ao</sub> }
+                                @case ('outer_pipe_conduction') { R<sub>p,a</sub> }
+                                @case ('annulus_convection_sum') { R<sub>c,ai</sub> + R<sub>c,ao</sub> }
+                                @case ('outer_fluid_pipe') { R<sub>c,ao</sub> + R<sub>p,a</sub> }
+                                @case ('series') { R<sub>a</sub> + R<sub>b</sub> }
+                              }
+                            </span>
+                          </span>
+                          <span explanation>{{ resistanceHelp(entry.key, r) }}</span>
+                        </bhr-tooltip>
+                      </dt>
+                      <dd>{{ entry.value === null ? 'Undefined' : (entry.value * units().resistance.scale | number:'1.8-8') }}</dd>
+                    </div>
                   }
                 </dl>
               </div>
