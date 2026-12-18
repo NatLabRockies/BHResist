@@ -26,6 +26,15 @@ class TestCoaxialBorehole(TestCase):
         coax = Coaxial(**self.inputs)
         self.assertEqual(coax.borehole_diameter, 0.115)
 
+    def test_closed_annulus(self):
+        self.inputs.update(
+            outer_pipe_outer_diameter=0.068,
+            outer_pipe_dimension_ratio=17,
+            inner_pipe_outer_diameter=0.060,
+        )
+        with self.assertRaisesRegex(ValueError, "open annulus"):
+            Coaxial(**self.inputs)
+
     def test_adopts_user_defined_fluid_throughout_model(self):
         custom_fluid = get_fluid(
             "user_defined",

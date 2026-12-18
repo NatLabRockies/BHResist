@@ -1,3 +1,4 @@
+from math import sqrt
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -29,6 +30,15 @@ class TestDoubleUBorehole(TestCase):
     def test_init(self):
         bh = DoubleUTube(**self.inputs)
         self.assertEqual(bh.bh_length, 200)
+
+    def test_shank_space_at_contact(self):
+        self.inputs.update(borehole_diameter=0.150, pipe_outer_diameter=0.040)
+        # Adjacent legs touch at the lower limit and meet the wall at the upper limit.
+        for spacing in (0.040 / sqrt(2), 0.055):
+            with self.subTest(spacing=spacing):
+                self.inputs["shank_space"] = spacing
+                bh = DoubleUTube(**self.inputs)
+                self.assertEqual(bh.pipe_centers_radius, spacing)
 
     def test_shank_space_assert(self):
         # checks if code is raising error when shank space is too large
