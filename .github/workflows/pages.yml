@@ -1,6 +1,14 @@
 name: BHResist web
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "bhr/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - ".github/workflows/pages.yml"
   pull_request:
     paths:
       - "web/**"
@@ -35,12 +43,12 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm test
       - uses: actions/upload-pages-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
+        if: github.ref == 'refs/heads/main'
         with:
           path: web/dist/bhresist/browser
 
   deploy:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main'
     needs: build
     permissions:
       contents: read
