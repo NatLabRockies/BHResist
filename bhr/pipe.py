@@ -133,6 +133,9 @@ class Pipe:
         Cubic Hermite segments join the laminar and Petukhov correlations to
         a straight line from Re 2300 to 3700, matching values and slopes.
 
+        Petukhov, B.S. 1970. 'Heat transfer and friction in turbulent pipe flow with variable physical properties.'
+        In Advances in Heat Transfer, ed. T.F. Irvine and J.P. Hartnett, Vol. 6. New York Academic Press.
+
         :param re: Reynolds number, dimensionless
         :raises ValueError: if the Reynolds number is nonpositive or nonfinite
         """
