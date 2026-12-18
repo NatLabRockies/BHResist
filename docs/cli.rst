@@ -14,6 +14,11 @@ your borehole.
    $ bhresist report examples/double-u.json --temperature 20 --mass-flow-rate 0.5
    Parallel double U-tube, diagonal inlets, uniform heat flux
    20 °C, 20% propylene glycol, 0.5 kg/s total, 0.25 kg/s per U-tube
+
+   Hydraulics (straight sections only)
+     Reynolds number per U-tube                        5988.76
+   Total pressure loss (kPa)                          59.31559
+
    Thermal resistance [m·K/W]
 
      Fluid convection, 4 legs in parallel           0.00245804
@@ -50,6 +55,24 @@ to read from standard input. For example, in a POSIX shell run
 .. code-block:: sh
 
    bhresist report - --temperature 5 --mass-flow-rate 0.2 --format json < examples/coaxial.json > report.json
+
+Reynolds numbers and pressure loss
+----------------------------------
+
+The report gives dimensionless Reynolds numbers and frictional pressure loss
+in kilopascals for the full borehole flow path. It excludes bends, fittings and
+headers. A U-tube includes both straight legs. For identical U-tubes in
+parallel, the pressure drop across the borehole equals the drop across one
+circuit at half the total flow.
+
+For a coaxial borehole, the inner pipe and annulus each span the active length.
+Their pressure losses add. The reported annular Reynolds number uses the
+hydraulic diameter and mean annular velocity. For the friction factor only,
+BHResist applies the concentric-annulus correction in
+`KSC-STD-Z-0017 Rev. A, equations 7–9 <https://standards.nasa.gov/sites/default/files/standards/KSC/A/0/KSC-STD-Z-0017_RevA_Final.pdf#page=37>`_.
+This gives the fully developed laminar solution. The model estimates
+transitional and turbulent losses by evaluating the smooth-pipe friction
+factor at the corrected Reynolds number.
 
 Configuration files
 -------------------
@@ -104,6 +127,12 @@ Reading the JSON report
 Schema version 1 includes ``schema_version``, the resolved ``configuration``,
 ``temperature_c``, ``mass_flow_rate_kg_s``, ``circuit_mass_flow_rate_kg_s`` and
 ``resistance_unit`` (m·K/W).
+
+``hydraulics``
+    ``pressure_loss_kpa`` is the total pressure loss for every configuration.
+    U-tubes include ``reynolds_number`` for one circuit. Coaxial reports include
+    ``inner_pipe_reynolds_number``, ``annulus_reynolds_number``,
+    ``inner_pipe_pressure_loss_kpa`` and ``annulus_pressure_loss_kpa``.
 
 ``contributions`` and ``totals``
     Add ``convection``, ``pipe_conduction`` and ``grout`` to obtain

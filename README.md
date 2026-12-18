@@ -8,7 +8,7 @@ BHResist is intended to be a lightweight library that can be imported into other
 
 ## Command line
 
-Export editable examples and calculate a resistance breakdown at a mean fluid temperature of 20 °C and a total borehole mass flow of 0.5 kg/s.
+Export editable examples and calculate Reynolds numbers, straight-pipe pressure loss and thermal resistance components at a mean fluid temperature of 20 °C and a total borehole mass flow of 0.5 kg/s.
 
 ```sh
 bhresist export-examples ./examples

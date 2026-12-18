@@ -9,6 +9,16 @@ from bhr.report import CoaxialBranches
 from bhr.utilities import coth, smoothing_function, validate_flow_rate
 
 
+def _annulus_reynolds_factor(inner: float, outer: float) -> float:
+    """Return Re_eff / Re_Dh for a concentric annulus (KSC-STD-Z-0017 Rev. A, Eqs. 7 and 8)."""
+    gap = (outer - inner) / (outer + inner)
+    if gap < 1e-3:
+        # Series about the parallel-plate limit avoids subtracting nearly equal terms.
+        return 2 / 3 + 2 * gap**2 / 45
+    ratio = inner / outer
+    return (1 + ratio**2 + (1 - ratio) * (1 + ratio) / log(ratio)) / (1 - ratio) ** 2
+
+
 class Coaxial:
     """One-dimensional resistance-network model for a grouted coaxial borehole."""
 
@@ -111,6 +121,24 @@ class Coaxial:
         validate_flow_rate("v_dot", v_dot)
         m_dot = self.fluid.density(temp) * v_dot
         return self.re_annulus(m_dot, temp)
+
+    def pressure_loss_annulus(self, m_dot: float, temp: float) -> float:
+        """Calculate straight annulus pressure loss in Pa at the given kg/s and °C.
+
+        Use the geometry-corrected Reynolds number only for the Darcy factor.
+        This gives the concentric laminar solution and approximates transition
+        and turbulent flow with the existing smooth-pipe correlation.
+        """
+        re = self.re_annulus(m_dot, temp)
+        if re == 0:
+            return 0.0
+        factor = _annulus_reynolds_factor(self.inner_pipe.pipe_outer_diameter, self.outer_pipe.pipe_inner_diameter)
+        friction = self.outer_pipe.friction_factor(re * factor)
+        diameter = self.annular_hydraulic_diameter
+        area = self.annular_wetted_perimeter * diameter / 4
+        density = self.fluid.density(temp)
+        velocity = m_dot / (density * area)
+        return friction * (self.length / diameter) * density * velocity**2 / 2
 
     def laminar_nusselt_annulus(self):
         """

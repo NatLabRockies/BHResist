@@ -33,6 +33,7 @@ exported configuration or use any of the initializers below.
     bh = Borehole()
     bh.init_from_dict(json.loads(Path("examples/double-u.json").read_text()))
     report = bh.calc_resistance_report(mass_flow_rate=0.5, temperature=20)
+    print(report.hydraulics.pressure_loss_kpa)
     print(report.totals.effective)
     print(report.contributions.grout)
     print(report.network.internal)

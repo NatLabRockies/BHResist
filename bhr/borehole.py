@@ -6,7 +6,16 @@ from scp.base_fluid import BaseFluid
 from bhr.coaxial_borehole import Coaxial
 from bhr.double_u_borehole import DoubleUTube
 from bhr.enums import BoreholeType, BoundaryCondition
-from bhr.report import Contributions, Network, PerLeg, ResistanceReport, SingleUNetwork, Totals
+from bhr.report import (
+    CoaxialHydraulics,
+    Contributions,
+    Network,
+    PerLeg,
+    ResistanceReport,
+    SingleUNetwork,
+    Totals,
+    UTubeHydraulics,
+)
 from bhr.single_u_borehole import SingleUBorehole
 from bhr.utilities import set_boundary_condition_enum
 
@@ -328,7 +337,7 @@ class Borehole:
 
     def calc_resistance_report(self, mass_flow_rate: float, temperature: float) -> ResistanceReport:
         """
-        Return additive contributions, totals and network terms in m·K/W.
+        Return Reynolds numbers, straight-pipe pressure losses in kPa and thermal resistances in m·K/W.
 
         :param mass_flow_rate: total borehole mass flow rate in kg/s
         :param temperature: mean fluid temperature in Celsius
@@ -349,7 +358,14 @@ class Borehole:
         per_leg = None
         coaxial = None
         network: Network
+        hydraulics: UTubeHydraulics | CoaxialHydraulics
         if isinstance(model, Coaxial):
+            hydraulics = CoaxialHydraulics(
+                inner_pipe_reynolds_number=model.inner_pipe.mdot_to_re(circuit_flow, temperature),
+                annulus_reynolds_number=model.re_annulus(circuit_flow, temperature),
+                inner_pipe_pressure_loss_kpa=model.inner_pipe.pressure_loss(circuit_flow, temperature) / 1000,
+                annulus_pressure_loss_kpa=model.pressure_loss_annulus(circuit_flow, temperature) / 1000,
+            )
             coaxial = model.calc_branches(circuit_flow, temperature)
             local = coaxial.local
             network = Network(coaxial.internal, r_v)
@@ -357,6 +373,10 @@ class Borehole:
             conduction = coaxial.outer_pipe_conduction
             grout = coaxial.grout
         else:
+            hydraulics = UTubeHydraulics(
+                reynolds_number=model.mdot_to_re(circuit_flow, temperature),
+                pressure_loss_kpa=model.pressure_loss(circuit_flow, temperature) / 1000,
+            )
             if isinstance(model, SingleUBorehole):
                 legs = 2
                 local = model.calc_local_bh_resistance(circuit_flow, temperature)
@@ -383,6 +403,7 @@ class Borehole:
             temperature,
             mass_flow_rate,
             circuit_flow,
+            hydraulics,
             Contributions(convection, conduction, grout, effective - local),
             Totals(local, effective),
             network,

@@ -49,6 +49,42 @@ def test_export_and_run_examples(tmp_path, capsys):
             assert "Inner fluid to annulus" in text
 
 
+@pytest.mark.parametrize(
+    ("filename", "expected"),
+    [
+        ("single-u", {"reynolds_number": 11977.52, "pressure_loss_kpa": 194.42729}),
+        ("double-u", {"reynolds_number": 5988.76, "pressure_loss_kpa": 59.31559}),
+        (
+            "coaxial",
+            {
+                "inner_pipe_reynolds_number": 6388.01,
+                "annulus_reynolds_number": 1952.78,
+                "inner_pipe_pressure_loss_kpa": 5.02074,
+                "annulus_pressure_loss_kpa": 1.13363,
+                "pressure_loss_kpa": 6.15437,
+            },
+        ),
+    ],
+)
+def test_hydraulic_output(filename, expected, capsys):
+    args = ["report", str(EXAMPLES / f"{filename}.json"), *POINT]
+    assert main([*args, "--format", "json"]) == 0
+    hydraulics = json.loads(capsys.readouterr().out)["hydraulics"]
+    assert hydraulics.keys() == expected.keys()
+    for name, value in expected.items():
+        assert round(hydraulics[name], 5 if name.endswith("_kpa") else 2) == value
+    assert main(args) == 0
+    text = " ".join(capsys.readouterr().out.split())
+    assert f"Total pressure loss (kPa) {hydraulics['pressure_loss_kpa']:.5f}" in text
+    if filename == "coaxial":
+        for passage in ("inner pipe", "annulus"):
+            key = passage.replace(" ", "_")
+            assert f"{passage.capitalize()} Reynolds number {hydraulics[key + '_reynolds_number']:.2f}" in text
+            assert f"{passage.capitalize()} pressure loss (kPa) {hydraulics[key + '_pressure_loss_kpa']:.5f}" in text
+    else:
+        assert f"Reynolds number per U-tube {hydraulics['reynolds_number']:.2f}" in text
+
+
 def test_export_refuses_collision_before_writing(tmp_path, capsys):
     existing = tmp_path / "coaxial.json"
     existing.write_text("local edits")

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from bhr.borehole import Borehole, OperatingPointError
 from bhr.config import load_config
-from bhr.report import ResistanceReport, SingleUNetwork
+from bhr.report import CoaxialHydraulics, ResistanceReport, SingleUNetwork
 
 
 def export_examples(directory: Path) -> list[Path]:
@@ -43,14 +43,25 @@ def _text_report(config: dict, report: ResistanceReport) -> str:
     lines = [
         f"{title}, {boundary}",
         f"{report.temperature_c:g} °C, {fluid}, {flow}",
-        f"Thermal resistance [{report.resistance_unit}]",
         "",
+        "Hydraulics (straight sections only)",
     ]
 
-    def row(label: str, value: float | None) -> None:
-        formatted = "undefined" if value is None else f"{value:.8f}"
+    def row(label: str, value: float | None, precision: int = 8) -> None:
+        formatted = "undefined" if value is None else f"{value:.{precision}f}"
         lines.append(f"{label:<44} {formatted:>14}")
 
+    hydraulics = report.hydraulics
+    if isinstance(hydraulics, CoaxialHydraulics):
+        row("  Inner pipe Reynolds number", hydraulics.inner_pipe_reynolds_number, 2)
+        row("  Annulus Reynolds number", hydraulics.annulus_reynolds_number, 2)
+        row("  Inner pipe pressure loss (kPa)", hydraulics.inner_pipe_pressure_loss_kpa, 5)
+        row("  Annulus pressure loss (kPa)", hydraulics.annulus_pressure_loss_kpa, 5)
+    else:
+        row("  Reynolds number per U-tube", hydraulics.reynolds_number, 2)
+    row("Total pressure loss (kPa)", hydraulics.pressure_loss_kpa, 5)
+
+    lines.extend(["", f"Thermal resistance [{report.resistance_unit}]", ""])
     terms = report.contributions
     if report.per_leg:
         legs = 2 if kind == "single_u_tube" else 4
@@ -93,11 +104,11 @@ def _text_report(config: dict, report: ResistanceReport) -> str:
 
 def _render(config: dict, report: ResistanceReport, output_format: str) -> str:
     data = report.to_dict()
-    for group in data.values():
+    for group_name, group in data.items():
         if isinstance(group, dict):
             for name, value in group.items():
                 if value is not None and not isfinite(value):
-                    raise ArithmeticError(f"Nonfinite resistance: {name}")
+                    raise ArithmeticError(f"Nonfinite value in {group_name}.{name}")
     if isinstance(report.network, SingleUNetwork) and report.network.direct_coupling is None:
         print("Warning: direct coupling (R12) is undefined because 4 Rb equals Ra.", file=sys.stderr)
     if output_format == "json":
@@ -107,9 +118,11 @@ def _render(config: dict, report: ResistanceReport, output_format: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     """Run the installed bhresist command."""
-    parser = argparse.ArgumentParser(prog="bhresist", description="Calculate borehole thermal resistance.")
+    parser = argparse.ArgumentParser(
+        prog="bhresist", description="Calculate borehole thermal resistance, Reynolds numbers and pressure loss."
+    )
     commands = parser.add_subparsers(dest="command", required=True)
-    report = commands.add_parser("report", help="Report resistance components for one operating point.")
+    report = commands.add_parser("report", help="Report thermal resistance and hydraulics for one operating point.")
     report.add_argument("config", metavar="CONFIG", help="Borehole JSON file, or - for standard input.")
     report.add_argument("--temperature", type=float, required=True, help="Mean fluid temperature (°C).")
     report.add_argument("--mass-flow-rate", type=float, required=True, help="Total borehole mass flow (kg/s).")

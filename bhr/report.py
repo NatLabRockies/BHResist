@@ -1,6 +1,28 @@
-"""Thermal resistances in m·K/W for one operating point."""
+"""Thermal resistances and hydraulics for one operating point."""
 
 from dataclasses import asdict, dataclass
+
+
+@dataclass(frozen=True)
+class UTubeHydraulics:
+    """One U-tube circuit, including both straight legs."""
+
+    reynolds_number: float
+    pressure_loss_kpa: float
+
+
+@dataclass(frozen=True)
+class CoaxialHydraulics:
+    """The inner pipe and annulus carry the same flow in series."""
+
+    inner_pipe_reynolds_number: float
+    annulus_reynolds_number: float
+    inner_pipe_pressure_loss_kpa: float
+    annulus_pressure_loss_kpa: float
+
+    @property
+    def pressure_loss_kpa(self) -> float:
+        return self.inner_pipe_pressure_loss_kpa + self.annulus_pressure_loss_kpa
 
 
 @dataclass(frozen=True)
@@ -79,6 +101,7 @@ class ResistanceReport:
     temperature_c: float
     mass_flow_rate_kg_s: float
     circuit_mass_flow_rate_kg_s: float
+    hydraulics: UTubeHydraulics | CoaxialHydraulics
     contributions: Contributions
     totals: Totals
     network: Network
@@ -89,6 +112,8 @@ class ResistanceReport:
     def to_dict(self) -> dict:
         """Include branch subtotals and omit inapplicable geometry fields."""
         result = {key: value for key, value in asdict(self).items() if value is not None}
+        if isinstance(self.hydraulics, CoaxialHydraulics):
+            result["hydraulics"]["pressure_loss_kpa"] = self.hydraulics.pressure_loss_kpa
         if self.coaxial:
             # Grout is already in the additive breakdown.
             result["coaxial"].pop("grout")

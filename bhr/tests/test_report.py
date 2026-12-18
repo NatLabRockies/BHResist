@@ -6,7 +6,8 @@ import pytest
 from scp import get_fluid
 
 from bhr.borehole import Borehole
-from bhr.report import SingleUNetwork
+from bhr.pipe import Pipe
+from bhr.report import CoaxialHydraulics, SingleUNetwork, UTubeHydraulics
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 
@@ -46,7 +47,19 @@ def test_report(filename, arrangement, uhf, ubwt, boundary):
         assert terms.grout + terms.convection + terms.pipe_conduction == pytest.approx(report.totals.local)
 
         data = report.to_dict()
+        hydraulics = report.hydraulics
+        assert data["hydraulics"]["pressure_loss_kpa"] == hydraulics.pressure_loss_kpa
         if filename == "coaxial.json":
+            assert isinstance(hydraulics, CoaxialHydraulics)
+            inner = bh._bh.inner_pipe
+            assert hydraulics.inner_pipe_reynolds_number == inner.mdot_to_re(flow, temperature)
+            assert hydraulics.annulus_reynolds_number == bh._bh.re_annulus(flow, temperature)
+            assert hydraulics.inner_pipe_pressure_loss_kpa == inner.pressure_loss(flow, temperature) / 1000
+            assert hydraulics.annulus_pressure_loss_kpa == bh._bh.pressure_loss_annulus(flow, temperature) / 1000
+            assert (
+                hydraulics.pressure_loss_kpa
+                == hydraulics.inner_pipe_pressure_loss_kpa + hydraulics.annulus_pressure_loss_kpa
+            )
             assert "per_leg" not in data
             coax = data["coaxial"]
             assert terms.convection == coax["annulus_outer_convection"]
@@ -58,6 +71,17 @@ def test_report(filename, arrangement, uhf, ubwt, boundary):
             assert internal == pytest.approx(report.network.internal)
             assert coax["series"] == pytest.approx(internal + report.totals.local)
         else:
+            assert isinstance(hydraulics, UTubeHydraulics)
+            geometry = inputs[inputs["borehole_type"]]
+            circuit = Pipe(
+                geometry["pipe_outer_diameter"],
+                geometry["pipe_dimension_ratio"],
+                2 * inputs["length"],
+                geometry["pipe_conductivity"],
+                fluid=fluid,
+            )
+            assert hydraulics.reynolds_number == circuit.mdot_to_re(circuit_flow, temperature)
+            assert hydraulics.pressure_loss_kpa == circuit.pressure_loss(circuit_flow, temperature) / 1000
             assert "coaxial" not in data
             leg = report.per_leg
             legs = 4 if arrangement else 2
@@ -88,3 +112,4 @@ def test_report_tracks_replacement_fluid():
     updated = borehole.calc_resistance_report(0.5, 20)
     assert updated.network.flow_parameter == 200 / (0.5 * 3200)
     assert initial.contributions.convection != updated.contributions.convection
+    assert initial.hydraulics != updated.hydraulics
