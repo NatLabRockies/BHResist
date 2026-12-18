@@ -1,12 +1,11 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { Component, computed, input } from '@angular/core';
 import { Config } from './model';
 import { Unit } from './units';
 
 @Component({
   selector: 'bhr-diagram',
   imports: [DecimalPipe],
-  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     <svg viewBox="-154 -123 308 276" role="img" aria-label="Borehole cross section to scale">
       <defs>
@@ -48,11 +47,11 @@ import { Unit } from './units';
   `,
 })
 export class Diagram {
-  config = input.required<Config>();
-  diameterUnit = input.required<Unit>();
-  prefix = input('inline');
-  coaxial = computed(() => 'coaxial' in this.config());
-  pipes = computed(() => {
+  readonly config = input.required<Config>();
+  readonly diameterUnit = input.required<Unit>();
+  readonly prefix = input('inline');
+  protected readonly coaxial = computed(() => 'coaxial' in this.config());
+  protected readonly pipes = computed(() => {
     const c = this.config();
     const scale = 200 / c.borehole_diameter;
     function pipe(od: number, ratio: number, x: number, y: number, blue: boolean) {

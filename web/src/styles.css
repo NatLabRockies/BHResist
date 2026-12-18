@@ -1,4 +1,5 @@
 @import '@fontsource-variable/inter/index.css';
+@import '@fontsource-variable/inter/wght-italic.css';
 
 :root {
   --ink: #17283a;
@@ -52,7 +53,6 @@ nav { font-size: .94rem; font-weight: 520; gap: 26px; color: #394c60; }
 .badge::before {
   content: ''; width: 7px; height: 7px; border-radius: 50%; background: #e4a24a;
 }
-.live::before { background: #11aa7e; }
 .toolbar { margin: 26px 0 23px; gap: 14px; }
 .units {
   display: flex; margin-left: auto; padding: 3px; border-radius: 9px;

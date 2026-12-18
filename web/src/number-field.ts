@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, model } from '@angular/core';
+import { Component, computed, input, model, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Icon } from './icons';
 import { Unit } from './units';
@@ -21,11 +21,10 @@ function touches(a: number, b: number) {
   selector: 'bhr-number',
   imports: [FormsModule, Icon],
   host: { '[class.with-presets]': 'presets().length > 0' },
-  changeDetection: ChangeDetectionStrategy.Eager,
   template: `
     @if (presets().length) {
       <label>{{ presetLabel() }}
-        <select [ngModel]="draft === null ? selected() : ''" (ngModelChange)="choose($event, editor)"
+        <select [ngModel]="draft() === null ? selected() : ''" (ngModelChange)="choose($event, editor)"
                 [disabled]="disabled()">
           <option value="">Custom</option>
           @for (option of presets(); track option.label) {
@@ -40,13 +39,13 @@ function touches(a: number, b: number) {
       <label [for]="id()">{{ label() }}</label>
       <div class="control" [class.invalid]="issue()">
         <input #editor type="text" inputmode="decimal" role="spinbutton" required autocomplete="off"
-               [id]="id()" [disabled]="disabled()" [value]="draft ?? displayed() ?? ''"
+               [id]="id()" [disabled]="disabled()" [value]="draft() ?? displayed() ?? ''"
                [attr.aria-valuenow]="displayed()"
                [attr.aria-valuetext]="displayed() === null ? null : (displayed() + ' ' + unit().label).trim()"
                [attr.aria-valuemin]="unit().display(limits().min ?? null)"
                [attr.aria-valuemax]="unit().display(limits().max ?? null)"
                [attr.aria-invalid]="!!issue()" [attr.aria-describedby]="issue() ? id() + '-error' : null"
-               (input)="edit(editor.value)" (blur)="draft = null"
+               (input)="edit(editor.value)" (blur)="draft.set(null)"
                (keydown.arrowup)="stepBy(1, $event)" (keydown.arrowdown)="stepBy(-1, $event)">
         <ng-content><span>{{ unit().label }}</span></ng-content>
         <div class="arrows">
@@ -65,26 +64,27 @@ function touches(a: number, b: number) {
   `,
 })
 export class NumberField {
-  label = input.required<string>();
-  value = model.required<number | null>();
-  unit = input(new Unit(''));
-  step = input(1);
-  limits = input<Limits>({ above: 0 });
-  disabled = input(false);
-  presets = input<{ label: string; value: number }[]>([]);
-  presetLabel = input('');
-  selected = computed(() => {
+  readonly label = input.required<string>();
+  readonly value = model.required<number | null>();
+  readonly unit = input(new Unit(''));
+  readonly step = input(1);
+  readonly limits = input<Limits>({ above: 0 });
+  readonly disabled = input(false);
+  readonly presets = input<{ label: string; value: number }[]>([]);
+  readonly presetLabel = input('');
+  protected readonly selected = computed(() => {
     const n = this.value();
     return n === null ? '' : this.presets().find(option => touches(n, option.value))?.label ?? '';
   });
-  id = computed(() => this.label().toLowerCase().replaceAll(' ', '-'));
-  displayed = computed(() => this.unit().display(this.value()));
-  issue = computed(() => this.disabled() ? '' : this.validate(this.value()));
-  draft: string | null = null;
+  protected readonly id = computed(() => this.label().toLowerCase().replaceAll(' ', '-'));
+  protected readonly displayed = computed(() => this.unit().display(this.value()));
+  readonly issue = computed(() => this.disabled() ? '' : this.validate(this.value()));
+  // Text being typed, kept as entered until the field loses focus.
+  protected readonly draft = signal<string | null>(null);
 
-  choose(label: string, editor: HTMLInputElement) {
+  protected choose(label: string, editor: HTMLInputElement) {
     if (!label) {
-      this.draft = editor.value;
+      this.draft.set(editor.value);
       editor.focus();
       editor.select();
       return;
@@ -93,8 +93,8 @@ export class NumberField {
     if (option && !this.validate(option.value)) this.value.set(option.value);
   }
 
-  edit(text: string) {
-    this.draft = text;
+  protected edit(text: string) {
+    this.draft.set(text);
     const valid = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text.trim());
     const typed = Number(text);
     // Messages show limits rounded for display, so typing one selects the exact limit.
@@ -110,7 +110,7 @@ export class NumberField {
     return [min, max].find(bound => bound !== undefined && touches(n, bound)) ?? n;
   }
 
-  validate(n: number | null): string {
+  protected validate(n: number | null): string {
     if (n === null || !Number.isFinite(n)) return 'Enter a finite number.';
     const { min, max, above, below, unavailable } = this.limits();
     if (unavailable) return unavailable;
@@ -123,7 +123,7 @@ export class NumberField {
     return '';
   }
 
-  next(direction: number): number | null {
+  protected next(direction: number): number | null {
     const current = this.value();
     if (this.disabled() || current === null) return null;
     // Add the step to the actual value, without snapping typed values to a grid.
@@ -132,11 +132,11 @@ export class NumberField {
     return candidate === current || this.validate(candidate) ? null : candidate;
   }
 
-  stepBy(direction: number, event?: Event) {
+  protected stepBy(direction: number, event?: Event) {
     event?.preventDefault();
     const next = this.next(direction);
     if (next === null) return;
-    this.draft = null;
+    this.draft.set(null);
     this.value.set(next);
   }
 }
