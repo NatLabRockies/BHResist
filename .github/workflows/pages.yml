@@ -21,6 +21,11 @@ on:
 permissions:
   contents: read
 
+# Serialize builds and deploys on main so an older commit cannot publish over a newer one.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build:
     runs-on: ubuntu-latest

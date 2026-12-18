@@ -11,7 +11,7 @@ pnpm install --frozen-lockfile
 pnpm start
 ```
 
-Open http://localhost:4200. Restart the development server after editing Python code. The build step stages Pyodide from pnpm, BHResist from this checkout, and SecondaryCoolantProps and Click from the locked uv environment. Generated files in `public/runtime` are ignored by Git.
+Open http://localhost:4200. Restart the development server after editing Python code. The build step stages Pyodide from pnpm, BHResist from this checkout, and SecondaryCoolantProps from the locked uv environment. Generated files in `public/runtime` are ignored by Git.
 
 ## Calculate
 
@@ -62,7 +62,7 @@ pnpm test
 
 The browser tests serve the production build under a subdirectory and compare the reports to the local CLI. To use an installed Google Chrome instead, skip the Chromium installation and run `BROWSER_CHANNEL=chrome pnpm test`.
 
-For a static preview, run `uv run --project .. python -m http.server 8000 --directory dist/bhresist/browser --bind 127.0.0.1` and open http://127.0.0.1:8000/. The worker requires HTTP or HTTPS.
+For a static preview, run `uv run --project .. python scripts/serve.py 8000 dist/bhresist/browser` and open http://127.0.0.1:8000/. The worker requires HTTP or HTTPS. The script serves JavaScript modules with the correct MIME type, which `python -m http.server` may not do on Windows.
 
 Select **GitHub Actions** as the publishing source under **Settings → Pages** before the first deployment. The [Pages workflow](../.github/workflows/pages.yml) builds and tests pull requests that change `web/**`, `bhr/**`, `pyproject.toml`, `uv.lock` or the workflow itself. When a merge or direct push updates any of those paths on `main`, the workflow automatically publishes the calculator after the build and browser tests pass.
 

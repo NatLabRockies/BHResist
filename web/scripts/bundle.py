@@ -21,10 +21,9 @@ def bundle() -> None:
             archive.write(path, path.relative_to(ROOT))
         archive.write(ROOT / "LICENSE", "BHResist-LICENSE")
         archive.write(WEB / "scripts" / "calculator.py", "calculator.py")
-        for package in ("SecondaryCoolantProps", "click"):
-            for file in distribution(package).files or ():
-                if ".." not in file.parts and file.suffix != ".pyc":
-                    archive.write(file.locate(), str(file))
+        for file in distribution("SecondaryCoolantProps").files or ():
+            if ".." not in file.parts and file.suffix != ".pyc":
+                archive.write(file.locate(), str(file))
 
 
 if __name__ == "__main__":

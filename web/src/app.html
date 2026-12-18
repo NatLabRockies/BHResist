@@ -2,9 +2,6 @@
   <div class="wrap mast">
     <div class="brand"><img src="logo.svg" alt="" width="38" height="38">BHResist</div>
     <nav>
-      <span class="runtime" [class.live]="ready() && !failure()" role="status">
-        {{ failure() ? 'Python unavailable' : ready() ? 'Python ready' : 'Loading Python…' }}
-      </span>
       <a href="https://bhresist.readthedocs.io/" target="_blank" rel="noopener" aria-label="Documentation">
         <bhr-icon name="book"/><span>Documentation</span>
       </a>
@@ -60,7 +57,7 @@
       </div>
       <div class="group">
         <h3>Operating conditions</h3>
-        <div class="fields">
+        <div class="fields wide-first">
           <label>Fluid
             <select [ngModel]="config.fluid_type" (ngModelChange)="changeFluid($event)">
               @for (fluid of fluids | keyvalue; track fluid.key) {
@@ -72,10 +69,7 @@
                         [limits]="{ min: 0, max: 0.6 }"
                         [(value)]="config.fluid_concentration" (valueChange)="fluidChanged()"/>
         </div>
-        <div class="fields flow-row">
-          <bhr-number label="Temperature" [unit]="units.temperature"
-                        [limits]="temperatureLimits"
-                        [(value)]="temperature" (valueChange)="schedule()"/>
+        <div class="fields wide-first flow-row">
           <bhr-number [label]="volumetric ? 'Volumetric flow rate' : 'Mass flow rate'"
                       [unit]="flowDisplay" [step]="flowSteps[flowUnit]" [(value)]="flow" (valueChange)="schedule()">
             <select aria-label="Flow rate unit" [ngModel]="flowUnit" [disabled]="pending() || !ready()"
@@ -85,6 +79,9 @@
               }
             </select>
           </bhr-number>
+          <bhr-number label="Temperature" [unit]="units.temperature"
+                        [limits]="temperatureLimits"
+                        [(value)]="temperature" (valueChange)="schedule()"/>
         </div>
         @if (double) { <p>Flow splits equally between the two parallel U-tubes.</p> }
       </div>
@@ -307,7 +304,11 @@
     <button class="link" (click)="editor.close()" aria-label="Close editor"><bhr-icon name="close"/></button>
   </div>
   <p>Paste or open a BHResist configuration. JSON always uses meters, W/(m·K) and fractional concentrations. Temperature and flow come from the form.</p>
-  <textarea [(ngModel)]="json" aria-label="Configuration JSON" spellcheck="false"></textarea>
+  <div class="json-editor">
+    <pre aria-hidden="true" #highlight>@for (token of jsonTokens(); track $index) {<span [class]="token.kind">{{ token.text }}</span>}</pre>
+    <textarea [(ngModel)]="json" aria-label="Configuration JSON" spellcheck="false" autocapitalize="off"
+              (scroll)="highlight.scrollTop = $any($event.target).scrollTop"></textarea>
+  </div>
   @if (importError()) { <p role="alert">{{ errorMessage(importError()) }}</p> }
   <div class="actions">
     <input type="file" accept=".json,application/json" hidden #file (change)="readFile(file)">

@@ -17,7 +17,7 @@
 body, h1, h2, h3, dl, dd, p { margin: 0; }
 button, select, input { font: inherit; color: inherit; }
 button, select, summary { cursor: pointer; }
-button, a, .brand, .actions, nav, .runtime, h2, .legend, .badge, summary, .heading, .toolbar, .mast {
+button, a, .brand, .actions, nav, h2, .legend, .badge, summary, .heading, .toolbar, .mast {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -39,7 +39,7 @@ button:disabled { opacity: .52; cursor: default; }
 .primary:hover { background: #04695f; }
 .link { padding: 3px; color: var(--muted); box-shadow: none; min-height: 26px; font-size: .88rem; gap: 5px; background: transparent; border: 0; }
 .link:hover, a:hover { color: var(--teal); }
-:focus-visible { outline: 3px solid #49beb999; outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 bhr-icon, bhr-icon svg { display: block; width: 17px; height: 17px; }
 h2 bhr-icon, h2 bhr-icon svg { width: 19px; height: 19px; color: var(--teal); }
 a { text-decoration: none; color: inherit; }
@@ -49,8 +49,7 @@ header { background: white; border-bottom: 1px solid var(--line); }
 .mast { height: 68px; }
 .brand { font-size: 1.5rem; letter-spacing: -.8px; font-weight: 740; }
 nav { font-size: .94rem; font-weight: 520; gap: 26px; color: #394c60; }
-.runtime { font-size: .87rem; color: var(--muted); padding-right: 24px; border-right: 1px solid var(--line); }
-.runtime::before, .badge::before {
+.badge::before {
   content: ''; width: 7px; height: 7px; border-radius: 50%; background: #e4a24a;
 }
 .live::before { background: #11aa7e; }
@@ -122,10 +121,11 @@ label { display: block; color: #44576a; font-size: .89rem; font-weight: 500; }
   color: var(--ink);
   font-weight: 450;
 }
-.control span { color: #687b8c; font-size: .86rem; white-space: nowrap; margin-left: 4px; }
+.control span { color: var(--muted); font-size: .86rem; white-space: nowrap; margin-left: 4px; }
 .control span:empty { display: none; }
 .inputs.ip details bhr-number { grid-column: 1 / -1; }
-.fields.flow-row { grid-template-columns: minmax(0, 1fr) minmax(min(65%, 208px), 1fr); }
+/* The fluid select and the flow value with its unit select need the wider column in both rows. */
+.fields.wide-first { grid-template-columns: minmax(min(65%, 208px), 1fr) minmax(0, 1fr); }
 .control { padding-right: 0; }
 .control select {
   width: auto; flex-shrink: 0; height: 26px; margin: 0; padding: 0 3px 0 6px;
@@ -161,7 +161,8 @@ details[open] summary bhr-icon { transform: rotate(180deg); }
   display: flex;
   flex-direction: column;
 }
-bhr-diagram { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+/* Top-aligned so the drawing stays put when the results card beside it grows, as it does for coaxial boreholes. */
+bhr-diagram { flex: 1; display: flex; flex-direction: column; }
 bhr-diagram svg { display: block; width: 100%; height: 248px; }
 .legend { justify-content: center; gap: 20px; font-size: .86rem; padding: 10px 0 20px; color: var(--muted); }
 i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 9px; }
@@ -181,11 +182,12 @@ dt::first-letter { text-transform: uppercase; }
 dd, td { font-variant-numeric: tabular-nums; }
 dd { font-weight: 630; font-size: 1.08rem; text-align: right; white-space: nowrap; }
 small { font-weight: 450; color: var(--muted); margin-left: 2px; }
-.tabs { display: flex; padding: 0 var(--pad); gap: 25px; border-bottom: 1px solid var(--line); }
+/* Adjacent tabs split the space between labels as padding, keeping the first label at the panel edge. */
+.tabs { --tab-space: 12.5px; display: flex; padding: 0 calc(var(--pad) - var(--tab-space)); border-bottom: 1px solid var(--line); }
 .tabs button {
   border: none;
   border-radius: 0;
-  padding: 0;
+  padding: 0 var(--tab-space);
   height: 54px;
   box-shadow: none;
   font-weight: 550;
@@ -214,7 +216,7 @@ td:last-child { color: var(--muted); width: 22%; }
   padding: 10px 13px; border-radius: 8px; color: white; background: var(--ink);
   font-size: .9rem; line-height: 1.5; box-shadow: 0 3px 10px #17283a20;
 }
-footer { text-align: center; padding: 24px; color: #677787; font-size: .87rem; }
+footer { text-align: center; padding: 24px; color: var(--muted); font-size: .87rem; }
 .notice { text-align: center; padding: 64px 24px; }
 .spinner { width: 26px; height: 26px; margin: 0 auto 14px; border: 3px solid var(--line); border-top-color: var(--teal); border-radius: 50%; animation: spin .8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -224,9 +226,29 @@ dialog bhr-diagram svg { height: min(60vh, 500px); }
 dialog p { margin-top: 0; margin-bottom: 16px; }
 dialog .actions { flex-wrap: wrap; }
 dialog .primary { margin-left: auto; }
-textarea {
-  width: 100%; padding: 12px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; background: #f6f9fb;
-  font: 13px/1.5 ui-monospace, monospace; color: #193657; height: 45vh; margin-bottom: 15px;
+/* The textarea keeps editing, selection and the caret; the layer behind it draws the same text in color. */
+.json-editor { position: relative; margin-bottom: 15px; border-radius: 8px; background: #f6f9fb; }
+.json-editor pre, .json-editor textarea {
+  display: block; width: 100%; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 8px;
+  font: 13px/1.5 ui-monospace, monospace; letter-spacing: normal; tab-size: 2;
+  white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; scrollbar-gutter: stable;
+}
+.json-editor pre { position: absolute; inset: 0; overflow: hidden; color: #193657; pointer-events: none; }
+/* A trailing newline needs a character after it to take up a line, as it does in the textarea. */
+.json-editor pre::after { content: ' '; }
+.json-editor textarea {
+  position: relative; height: 45vh; resize: vertical; overflow: auto;
+  background: transparent; color: transparent; caret-color: var(--ink);
+}
+.json-editor textarea::selection { background: #087c7238; }
+.json-editor .key { color: #0b6f68; }
+.json-editor .string { color: #6a3fb5; }
+.json-editor .number { color: #a8520c; }
+.json-editor .literal { color: #b0306d; }
+.json-editor .punctuation { color: var(--muted); }
+@media (forced-colors: active) {
+  .json-editor pre { display: none; }
+  .json-editor textarea { color: CanvasText; }
 }
 [role=alert] { color: #a3342b; overflow-wrap: anywhere; }
 
@@ -239,7 +261,7 @@ textarea {
 @media (max-width: 970px) {
   .workspace { grid-template-columns: minmax(335px, 44%) minmax(0, 1fr); }
   .overview { grid-template-columns: 1fr; }
-  .tabs { gap: 15px; }
+  .tabs { --tab-space: 7.5px; }
   .tabs button { font-size: .85rem; }
   .fields { gap: 12px 10px; }
 }
@@ -251,7 +273,6 @@ textarea {
   .brand img { width: 30px; }
   nav { gap: 13px; }
   nav a span { display: none; }
-  .runtime { font-size: .75rem; padding-right: 12px; }
   .toolbar { flex-wrap: wrap; margin: 20px 0 16px; gap: 12px 5px; }
   .units button { min-width: 34px; padding: 0 6px; }
   h1 { font-size: 1.65rem; }
@@ -259,13 +280,15 @@ textarea {
   .toolbar .actions button { flex: 1; padding: 0 5px; }
   .choices { gap: 6px; }
   .choices button, .tabs button { font-size: .8rem; }
-  .tabs { justify-content: space-between; gap: 8px; }
+  .tabs { --tab-space: 4px; }
+  .tabs button { flex: 1 1 auto; }
   .hero strong { font-size: 2.6rem; }
   .heading { min-height: 54px; }
   .group { padding: 14px 0; }
   table { font-size: .87rem; }
   .control { padding-left: 7px; }
   select { padding: 0 7px; }
+  .fields.wide-first { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .fields.flow-row { grid-template-columns: 1fr; }
   .inputs details bhr-number { grid-column: 1 / -1; }
   .control, .with-presets select { height: 46px; }

@@ -1,9 +1,10 @@
 import { DecimalPipe, KeyValuePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, signal, viewChildren } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, signal, viewChildren } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { bootstrapApplication } from '@angular/platform-browser';
 import { Diagram } from './diagram';
 import { Icon } from './icons';
+import { tokenizeJson } from './json-highlight';
 import { Limits, NumberField } from './number-field';
 import { Config, examples, fluids, Kind, pipeSizes, Report, types } from './model';
 import { FlowUnit, flowSteps, flowUnits, systems, Unit, volumeUnits } from './units';
@@ -60,6 +61,7 @@ class App {
     { key: 'axial_correction', name: 'Axial temperature correction', color: '#f2a13d' },
   ] as const;
   json = signal('');
+  jsonTokens = computed(() => tokenizeJson(this.json()));
   pending = signal(false);
   importError = signal<InputError>('');
   private worker = new Worker(new URL('worker.js', document.baseURI), { type: 'module' });
@@ -80,14 +82,21 @@ class App {
       this.pending.set(false);
       const result = data.result;
       if (this.editor) {
-        if (result.error) {
+        if (!result.configuration) {
           this.importError.set(result.error);
           return;
         }
-        this.config = structuredClone(result.report.configuration);
+        this.config = structuredClone(result.configuration);
         this.kind = this.config.borehole_type as Kind;
         this.editor.close();
         this.editor = undefined;
+        if (!result.report) {
+          // Accept the configuration and let the form report the operating point after it renders.
+          const range = result.temperatureRange;
+          this.temperatureLimits = range ? { min: range[0], max: range[1] } : {};
+          this.schedule();
+          return;
+        }
       }
       const range = result.temperatureRange ?? result.error?.temperatureRange;
       if (range) this.temperatureLimits = { min: range[0], max: range[1] };
@@ -229,15 +238,19 @@ class App {
       }
       return;
     }
-    if (this.temperature === null || this.flow === null) {
+    // Imports reach Python without an operating point, so a valid configuration is still accepted.
+    if (!editor && (this.temperature === null || this.flow === null)) {
       this.pending.set(false);
-      if (!editor) this.report.set(null);
-      (editor ? this.importError : this.error).set('Enter both temperature and flow rate.');
+      this.report.set(null);
+      this.error.set('Enter both temperature and flow rate.');
       return;
     }
     this.pending.set(true);
     const source = editor ? this.json() : JSON.stringify(this.config);
-    this.worker.postMessage({ id, source, temperature: this.temperature, flow: this.flow, volumetric: this.volumetric });
+    // Pyodide converts undefined, but not null, to None.
+    this.worker.postMessage({
+      id, source, temperature: this.temperature ?? undefined, flow: this.flow ?? undefined, volumetric: this.volumetric,
+    });
   }
 
   edit(dialog: HTMLDialogElement) {

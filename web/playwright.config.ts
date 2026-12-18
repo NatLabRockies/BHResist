@@ -6,7 +6,7 @@ export default defineConfig({
   testDir: 'tests',
   use: { baseURL, channel: process.env.BROWSER_CHANNEL },
   webServer: {
-    command: 'uv run --locked --project .. python -m http.server 4298 --directory dist/bhresist --bind 127.0.0.1',
+    command: 'uv run --locked --project .. python scripts/serve.py 4298 dist/bhresist',
     url: baseURL,
     stderr: 'ignore',
   },

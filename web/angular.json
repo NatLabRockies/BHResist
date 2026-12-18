@@ -16,7 +16,8 @@
             "tsConfig": "tsconfig.json",
             "assets": [{ "glob": "**/*", "input": "public" }],
             "styles": ["src/styles.css"],
-            "outputHashing": "all"
+            "outputHashing": "all",
+            "extractLicenses": false
           },
           "configurations": {
             "development": { "optimization": false, "sourceMap": true }

@@ -170,9 +170,10 @@ test.describe('touchscreen', () => {
   test.use({ hasTouch: true, viewport: { width: 375, height: 812 } });
   test('the converted flow fits beside its unit on mobile', async ({page}) => {
     const unit = page.getByRole('combobox', { name: 'Flow rate unit' });
-    for (const value of ['L/min', 'm³/s']) {
+    for (const [value, converted] of [['L/min', '29.5631575'], ['m³/s', '0.000492719291']]) {
       await unit.selectOption(value);
       const flow = page.getByRole('spinbutton', { name: 'Volumetric flow rate' });
+      await expect(flow).toHaveValue(converted);
       expect(await flow.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
     }
   });
@@ -451,4 +452,93 @@ test('invalid geometry messages follow the current unit system', async ({page}) 
     await expect(summary).toContainText(limit);
     await expect(page.getByText('Export report')).toBeDisabled();
   }
+});
+
+test('typing a displayed temperature limit accepts the exact fluid limit', async ({page}) => {
+  const temperature = page.getByRole('spinbutton', {name: 'Temperature'});
+  await temperature.fill('-10');
+  await expect(page.locator('#temperature-error')).toHaveText('Minimum -7.17467035 °C.');
+  await temperature.fill('-7.17467035');
+  await expect(page.locator('#temperature-error')).toBeHidden();
+  compare(await exportedReport(page), cli('../bhr/examples/single-u.json', -7.174670348955828));
+  await page.getByRole('button', {name: 'IP', exact: true}).click();
+  await expect(temperature).toHaveAttribute('aria-valuetext', / °F$/);
+  await page.getByRole('combobox', {name: 'Fluid', exact: true}).selectOption('ethylene_glycol');
+  await page.getByRole('spinbutton', {name: 'Concentration'}).fill('30');
+  await temperature.fill('0');
+  await expect(page.locator('#temperature-error')).toHaveText('Minimum 5.76325975 °F.');
+  await temperature.fill('5.76325975');
+  await expect(page.locator('#temperature-error')).toBeHidden();
+  await expect(page.getByText('Export report')).toBeEnabled();
+});
+
+test('import keeps a valid configuration when the form operating point needs attention', async ({page}) => {
+  const temperature = page.getByRole('spinbutton', {name: 'Temperature'});
+  const editor = page.getByLabel('Configuration JSON');
+  const config = cli('../bhr/examples/single-u.json').configuration;
+  Object.assign(config, {fluid_type: 'water', fluid_concentration: 0, length: 120});
+  await temperature.fill('');
+  await page.getByRole('button', {name: 'Input JSON'}).click();
+  await editor.fill(JSON.stringify(config));
+  await page.getByText('Apply inputs').click();
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole('spinbutton', {name: 'Length'})).toHaveValue('120');
+  await expect(page.getByRole('alert')).toContainText('Temperature');
+
+  config.length = 130;
+  await temperature.fill('-5');
+  await page.getByRole('button', {name: 'Input JSON'}).click();
+  await editor.fill(JSON.stringify(config));
+  await page.getByText('Apply inputs').click();
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole('spinbutton', {name: 'Length'})).toHaveValue('130');
+  await expect(page.getByRole('alert')).toContainText('between 0 and 100 °C');
+  await temperature.fill('20');
+  compare(await exportedReport(page), cli('-', 20, 0.5, JSON.stringify(config)));
+});
+
+test('an out-of-range concentration does not supply fluid properties', async ({page}) => {
+  const unit = page.getByLabel('Flow rate unit');
+  await page.getByRole('spinbutton', {name: 'Concentration'}).fill('70');
+  await expect(page.getByRole('alert')).toContainText('Concentration');
+  await expect(page.locator('.output')).toHaveAttribute('aria-busy', 'false');
+  await expect(unit.getByRole('option', {name: 'L/min'})).toBeDisabled();
+});
+
+test('number fields announce values with their units', async ({page}) => {
+  const diameter = page.getByRole('spinbutton', {name: 'Borehole diameter'});
+  await expect(diameter).toHaveAttribute('aria-valuetext', '127 mm');
+  await page.getByRole('button', {name: 'IP', exact: true}).click();
+  await expect(diameter).toHaveAttribute('aria-valuetext', '5 in');
+});
+
+test('stepping back to a fluid limit keeps the exact limit', async ({page}) => {
+  const temperature = page.getByRole('spinbutton', {name: 'Temperature'});
+  await page.getByRole('button', {name: 'IP', exact: true}).click();
+  await expect(temperature).toHaveAttribute('aria-valuetext', / °F$/);
+  await temperature.fill('19.0855934');
+  await temperature.press('ArrowUp');
+  await temperature.press('ArrowDown');
+  await expect(temperature).toHaveValue('19.0855934');
+  compare(await exportedReport(page), cli('../bhr/examples/single-u.json', -7.174670348955828));
+});
+
+test('the JSON editor highlights the text it holds without changing it', async ({page}) => {
+  await page.getByRole('button', {name: 'Input JSON'}).click();
+  const editor = page.getByLabel('Configuration JSON');
+  const layer = page.locator('.json-editor pre');
+  await expect(layer.locator('.key').first()).toHaveText('"borehole_type"');
+  await expect(layer.locator('.string').first()).toHaveText('"single_u_tube"');
+  await expect(layer.locator('.number').first()).toHaveText('0.127');
+  const source = '{\n  "ok": true,\n  "n": null,\n  "open": "unterminated\n  "x": -1.5e-3\n}\n';
+  await editor.fill(source);
+  await expect(layer).toHaveText(source, {useInnerText: false});
+  await expect(layer.locator('.literal')).toHaveText(['true', 'null']);
+  await expect(layer.locator('.string')).toHaveText(['"unterminated']);
+  await expect(layer.locator('.number')).toHaveText(['-1.5e-3']);
+  await editor.fill(source.repeat(20));
+  await editor.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  const offset = await editor.evaluate(el => el.scrollTop);
+  expect(offset).toBeGreaterThan(0);
+  await expect.poll(() => layer.evaluate(el => el.scrollTop)).toBe(offset);
 });

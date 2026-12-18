@@ -5,39 +5,59 @@ from math import isfinite
 
 from bhr.borehole import Borehole
 from bhr.cli import _render
-from bhr.config import load_config
+from bhr.config import _number, load_config
 from bhr.fluid import resolve_fluid
+
+
+def _check_concentration(fluid_type: str | None, concentration: object) -> None:
+    """Apply the load_config rules, since SecondaryCoolantProps clamps out-of-range concentrations."""
+    if not 0 <= _number(concentration, "fluid_concentration") <= 0.6:
+        raise ValueError("fluid_concentration must be between 0 and 0.6")
+    if fluid_type == "water" and concentration:
+        raise ValueError("fluid_concentration must be 0 for water")
 
 
 def calculate(
     source: str | None,
-    temperature: float,
-    flow: float,
+    temperature: float | None,
+    flow: float | None,
     volumetric: bool,
     fluid_type: str | None = None,
     concentration: float = 0,
 ) -> str:
-    """Resolve fluid properties even when form validation prevents a borehole calculation."""
+    """Resolve fluid properties even when form validation prevents a borehole calculation.
+
+    A valid imported configuration is returned before the operating point is checked, so the form can report
+    temperature and flow problems without rejecting the import.
+    """
     result: dict = {}
     try:
-        config = load_config(source) if source is not None else None
-        if config is not None:
+        if source is None:
+            config = None
+            _check_concentration(fluid_type, concentration)
+        else:
+            config = load_config(source)
             inputs = config.copy()
             fluid_type = inputs.pop("fluid_type")
             concentration = inputs.pop("fluid_concentration")
         fluid = resolve_fluid(fluid_type, concentration)
         result["temperatureRange"] = [fluid.t_min, fluid.t_max]
+        if config is not None:
+            model = Borehole()
+            model.init_from_dict({**inputs, "fluid": fluid})
+            result["configuration"] = config
+        if temperature is None:
+            return json.dumps(result, allow_nan=False)
         if not fluid.t_min <= temperature <= fluid.t_max:
-            return json.dumps({"error": {"temperatureRange": result["temperatureRange"]}})
+            result["error"] = {"temperatureRange": result["temperatureRange"]}
+            return json.dumps(result, allow_nan=False)
         density = fluid.density(temperature)
         result["density"] = density
-        if config is None:
+        if config is None or flow is None:
             return json.dumps(result, allow_nan=False)
         if not isfinite(flow) or flow <= 0:
             raise ValueError("Total flow rate must be finite and positive")
         mass_flow = flow * density if volumetric else flow
-        model = Borehole()
-        model.init_from_dict({**inputs, "fluid": fluid})
         report = model.calc_resistance_report(mass_flow, temperature)
         result["report"] = json.loads(_render(config, report, "json"))
         result["volumeFlow"] = flow if volumetric else mass_flow / density

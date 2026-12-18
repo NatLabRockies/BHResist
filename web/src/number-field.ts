@@ -41,7 +41,9 @@ function touches(a: number, b: number) {
       <div class="control" [class.invalid]="issue()">
         <input #editor type="text" inputmode="decimal" role="spinbutton" required autocomplete="off"
                [id]="id()" [disabled]="disabled()" [value]="draft ?? displayed() ?? ''"
-               [attr.aria-valuenow]="displayed()" [attr.aria-valuemin]="unit().display(limits().min ?? null)"
+               [attr.aria-valuenow]="displayed()"
+               [attr.aria-valuetext]="displayed() === null ? null : (displayed() + ' ' + unit().label).trim()"
+               [attr.aria-valuemin]="unit().display(limits().min ?? null)"
                [attr.aria-valuemax]="unit().display(limits().max ?? null)"
                [attr.aria-invalid]="!!issue()" [attr.aria-describedby]="issue() ? id() + '-error' : null"
                (input)="edit(editor.value)" (blur)="draft = null"
@@ -94,8 +96,18 @@ export class NumberField {
   edit(text: string) {
     this.draft = text;
     const valid = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(text.trim());
-    const n = valid ? this.unit().toModel(Number(text)) : null;
-    this.value.set(Number.isFinite(n) ? n : null);
+    const typed = Number(text);
+    // Messages show limits rounded for display, so typing one selects the exact limit.
+    const { min, max } = this.limits();
+    const limit = [min, max].find(bound => bound !== undefined && this.unit().display(bound) === typed);
+    const n = valid ? limit ?? this.unit().toModel(typed) : null;
+    this.value.set(n !== null && Number.isFinite(n) ? this.snap(n) : null);
+  }
+
+  // Values accepted as touching a limit become that limit, since Python checks fluid limits strictly.
+  private snap(n: number) {
+    const { min, max } = this.limits();
+    return [min, max].find(bound => bound !== undefined && touches(n, bound)) ?? n;
   }
 
   validate(n: number | null): string {
@@ -116,7 +128,7 @@ export class NumberField {
     if (this.disabled() || current === null) return null;
     // Add the step to the actual value, without snapping typed values to a grid.
     const delta = direction * this.step() / this.unit().scale;
-    const candidate = touches(current, -delta) ? 0 : Number((current + delta).toPrecision(14));
+    const candidate = touches(current, -delta) ? 0 : this.snap(Number((current + delta).toPrecision(14)));
     return candidate === current || this.validate(candidate) ? null : candidate;
   }
 
