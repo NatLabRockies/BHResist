@@ -6,6 +6,10 @@ The public calculation methods accept total borehole mass flow rate. For a paral
 
 BHResist is intended to be a lightweight library that can be imported into other Python applications without bulky dependencies.
 
+## Web calculator
+
+The [Angular and Pyodide calculator](web/README.md) runs BHResist in the browser. Start with a single U-tube, parallel double U-tube or coaxial example, edit the inputs or load a CLI configuration, and export the calculated report as JSON.
+
 ## Command line
 
 Export editable examples and calculate Reynolds numbers, straight-pipe pressure loss and thermal resistance components at a mean fluid temperature of 20 °C and a total borehole mass flow of 0.5 kg/s.
