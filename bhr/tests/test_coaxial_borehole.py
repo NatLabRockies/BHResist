@@ -81,6 +81,14 @@ class TestCoaxialBorehole(TestCase):
                 v_dot = m_dot / coax.fluid.density(temp)
                 self.assertAlmostEqual(coax.vdot_to_re_annulus(v_dot, temp), coax.re_annulus(m_dot, temp))
 
+    def test_annular_reynolds_flow_limits(self):
+        coax = Coaxial(**self.inputs)
+        for method, name in [(coax.re_annulus, "m_dot"), (coax.vdot_to_re_annulus, "v_dot")]:
+            self.assertEqual(method(0.0, 20), 0.0)
+            for flow in (-0.1, float("nan"), float("inf"), float("-inf")):
+                with self.subTest(method=method.__name__, flow=flow), self.assertRaisesRegex(ValueError, name):
+                    method(flow, 20)
+
     def test_annular_reynolds_from_velocity(self):
         coax = Coaxial(**self.inputs)
         fluid = get_fluid("propylene_glycol", concentration=0.2)

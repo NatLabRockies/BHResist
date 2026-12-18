@@ -71,6 +71,14 @@ class TestPipe(unittest.TestCase):
                 v_dot = pipe.mdot_to_vdot(m_dot, temp)
                 self.assertAlmostEqual(pipe.vdot_to_re(v_dot, temp), pipe.mdot_to_re(m_dot, temp))
 
+    def test_reynolds_flow_limits(self):
+        pipe = Pipe(**self.inputs)
+        for method, name in [(pipe.mdot_to_re, "m_dot"), (pipe.vdot_to_re, "v_dot")]:
+            self.assertEqual(method(0.0, 20), 0.0)
+            for flow in (-0.1, float("nan"), float("inf"), float("-inf")):
+                with self.subTest(method=method.__name__, flow=flow), self.assertRaisesRegex(ValueError, name):
+                    method(flow, 20)
+
     def test_mass_to_volume_flow(self):
         pipe = Pipe(**self.inputs)
         mass_flow_rate = 0.1

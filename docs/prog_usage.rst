@@ -125,6 +125,12 @@ Parallel double U-tube
     temperature = 20.0  # Celsius
     print(f"{double_bhr.calc_bh_resist(mass_flow_rate, temperature):0.5f}")
 
+``Borehole.calc_bh_resist`` takes the total borehole mass flow. The Reynolds
+number methods on ``DoubleUTube`` take the flow through one circuit.
+For two identical parallel circuits, pass half the total flow to
+``mdot_to_re`` (kg/s) or ``vdot_to_re`` (m³/s). For example, at 20 L/min
+total, each U-tube carries 10 L/min.
+
 .. image:: images/double-u_adjacent.webp
    :width: 600
    :alt: Cross-section of a double U-tube with adjacent inlet pipes

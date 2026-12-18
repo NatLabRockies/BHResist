@@ -64,6 +64,16 @@ class TestDoubleUBorehole(TestCase):
             d.update({"shank_space": 0.002})
             DoubleUTube(**d)
 
+    def test_reynolds_per_parallel_u_tube(self):
+        bh = DoubleUTube(**self.inputs)
+        temp = 20
+        density = bh.fluid.density(temp)
+        # The total flow passes through two equal inlet areas in parallel.
+        velocity = self.v_dot_bh / (2 * bh.area_cr_inner)
+        expected = density * velocity * bh.pipe_inner_diameter / bh.fluid.mu(temp)
+        self.assertAlmostEqual(bh.vdot_to_re(self.v_dot_per_u, temp), expected)
+        self.assertAlmostEqual(bh.mdot_to_re(density * self.v_dot_per_u, temp), expected)
+
     def test_update_beta_b1(self):
         bh = DoubleUTube(**self.inputs)
 
