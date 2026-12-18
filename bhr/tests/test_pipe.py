@@ -101,39 +101,45 @@ class TestPipe(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsupported pipe size"):
             pipe.get_pipe_diameters_imperial(10, dimension_ratio)
 
-    def test_calc_friction_factor(self):
-        p = Pipe(**self.inputs)
-        tol = 1e-4
+    def test_friction_factor_outside_transition(self):
+        pipe = Pipe(**self.inputs)
+        for re in (100, 1000, 1400, 2000):
+            self.assertEqual(pipe.friction_factor(re), 64.0 / re)
+        for re in (4000, 5000, 15000, 25000):
+            self.assertEqual(pipe.friction_factor(re), (0.79 * log(re) - 1.64) ** (-2.0))
 
-        # laminar tests
-        re = 100
-        self.assertEqual(p.friction_factor(re), 64.0 / re)
+    def test_friction_factor_requires_positive_finite_reynolds_number(self):
+        pipe = Pipe(**self.inputs)
+        for re in (0, -1, float("inf"), float("nan")):
+            with self.subTest(re=re), self.assertRaises(ValueError):
+                pipe.friction_factor(re)
 
-        re = 1000
-        self.assertEqual(p.friction_factor(re), 64.0 / re)
+    def test_friction_factor_transition(self):
+        pipe = Pipe(**self.inputs)
+        # Reference values from the Hermite-linear pressure-loss diagrams.
+        for re, expected in [
+            (2150, 0.030983533263),
+            (2300, 0.031704496257),
+            (3000, 0.036720507078),
+            (3700, 0.041736517898),
+            (3850, 0.041982441729),
+        ]:
+            with self.subTest(re=re):
+                self.assertAlmostEqual(pipe.friction_factor(re), expected, delta=1e-12)
 
-        re = 1400
-        self.assertEqual(p.friction_factor(re), 64.0 / re)
+        slope = 7.16572974396e-6
+        for re in range(2300, 3700, 100):
+            self.assertAlmostEqual(pipe.friction_factor(re + 100) - pipe.friction_factor(re), 100 * slope, delta=1e-12)
 
-        # transitional tests
-        re = 2000
-        self.assertAlmostEqual(p.friction_factor(re), 0.03213, delta=tol)
-
-        re = 3000
-        self.assertAlmostEqual(p.friction_factor(re), 0.03344, delta=tol)
-
-        re = 4000
-        self.assertAlmostEqual(p.friction_factor(re), 0.04127, delta=tol)
-
-        # turbulent tests
-        re = 5000
-        self.assertEqual(p.friction_factor(re), (0.79 * log(re) - 1.64) ** (-2.0))
-
-        re = 15000
-        self.assertEqual(p.friction_factor(re), (0.79 * log(re) - 1.64) ** (-2.0))
-
-        re = 25000
-        self.assertEqual(p.friction_factor(re), (0.79 * log(re) - 1.64) ** (-2.0))
+    def test_friction_factor_joins(self):
+        f = Pipe(**self.inputs).friction_factor
+        # One-sided differences at the join detect jumps in either value or slope.
+        h = 0.01
+        for re in (2000, 2300, 3700, 4000):
+            with self.subTest(re=re):
+                left = (3 * f(re) - 4 * f(re - h) + f(re - 2 * h)) / (2 * h)
+                right = (4 * f(re + h) - f(re + 2 * h) - 3 * f(re)) / (2 * h)
+                self.assertAlmostEqual(left, right, delta=1e-11)
 
     def test_laminar_nusselt(self):
         p = Pipe(**self.inputs)
@@ -143,7 +149,7 @@ class TestPipe(unittest.TestCase):
     def test_turbulent_nusselt(self):
         p = Pipe(**self.inputs)
         tol = 0.01
-        self.assertAlmostEqual(p.turbulent_nusselt(3000, 20), 18.39, delta=tol)
+        self.assertAlmostEqual(p.turbulent_nusselt(3000, 20), 19.55, delta=tol)
         self.assertAlmostEqual(p.turbulent_nusselt(10000, 20), 79.50, delta=tol)
 
     def test_calc_conduction_resistance(self):
@@ -156,7 +162,7 @@ class TestPipe(unittest.TestCase):
         temp = 20
         tol = 0.00001
         self.assertAlmostEqual(p.calc_conv_resist(0, temp), 0.13266, delta=tol)
-        self.assertAlmostEqual(p.calc_conv_resist(0.07, temp), 0.020784, delta=tol)
+        self.assertAlmostEqual(p.calc_conv_resist(0.07, temp), 0.020731, delta=tol)
         self.assertAlmostEqual(p.calc_conv_resist(2, temp), 0.00094, delta=tol)
 
     def test_calc_resist(self):
@@ -170,6 +176,14 @@ class TestPipe(unittest.TestCase):
         self.assertAlmostEqual(pipe.pressure_loss(0.5, 20), 33533, delta=tol)
         self.assertEqual(pipe.pressure_loss(0, 20), 0)
         self.assertEqual(pipe.pressure_loss(-0.5, 20), 0)
+
+    def test_single_u_pressure_loss_per_meter(self):
+        # One-inch DR-11 pipe, both legs of a 100 m borehole, 10 L/min.
+        pipe = Pipe(0.033401, 11, 200, 0.4, "propylene_glycol", 0.25)
+        for temp, expected in [(5, 106.96672), (15, 104.48310), (25, 126.34841)]:
+            with self.subTest(temp=temp):
+                loss_per_meter = pipe.pressure_loss_v_dot(10 / 60000, temp) / 100
+                self.assertAlmostEqual(loss_per_meter, expected, delta=1e-4)
 
     def test_pressure_loss_from_volume_flow(self):
         pipe = Pipe(**self.inputs)

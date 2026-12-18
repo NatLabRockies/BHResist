@@ -1,9 +1,16 @@
-from math import log, pi
+from math import isfinite, log, pi
 
 from scp.base_fluid import BaseFluid
 
 from bhr.fluid import resolve_fluid
 from bhr.utilities import inch_to_m, smoothing_function
+
+
+def _cubic_hermite(x: float, x0: float, x1: float, y0: float, y1: float, slope0: float, slope1: float) -> float:
+    """Return the cubic matching both endpoint values and their slopes dy/dx."""
+    span = x1 - x0
+    t = (x - x0) / span
+    return (1 - t) ** 2 * ((1 + 2 * t) * y0 + span * t * slope0) + t**2 * ((3 - 2 * t) * y1 + span * (t - 1) * slope1)
 
 
 class Pipe:
@@ -121,30 +128,40 @@ class Pipe:
 
     def friction_factor(self, re: float) -> float:
         """
-        Calculates the friction factor in smooth tubes
+        Calculate the Darcy friction factor for smooth tubes.
 
-        Petukhov, B.S. 1970. 'Heat transfer and friction in turbulent pipe flow with variable physical properties.'
-        In Advances in Heat Transfer, ed. T.F. Irvine and J.P. Hartnett, Vol. 6. New York Academic Press.
+        Cubic Hermite segments join the laminar and Petukhov correlations to
+        a straight line from Re 2300 to 3700, matching values and slopes.
 
         :param re: Reynolds number, dimensionless
+        :raises ValueError: if the Reynolds number is nonpositive or nonfinite
         """
+        if not isfinite(re) or re <= 0:
+            raise ValueError("Reynolds number must be finite and positive.")
 
-        # limits picked be within about 1% of actual values
-        low_reynolds = 2000
-        high_reynolds = 4000
-
-        if re < low_reynolds:
+        low, high = 2000.0, 4000.0
+        start, end = 2300.0, 3700.0
+        if re <= low:
             return self.laminar_friction_factor(re)
-        if re > high_reynolds:
+        if re >= high:
             return self.turbulent_friction_factor(re)
 
-        # pure laminar flow
-        f_low = self.laminar_friction_factor(re)
+        f_low = self.laminar_friction_factor(low)
+        f_high = self.turbulent_friction_factor(high)
+        midpoint = (low + high) / 2
+        f_mid = (f_low + f_high) / 2
+        # The selected slope multiplier is 1.20 * 1.15 * 1.10 = 1.518.
+        slope = 1.518 * (f_high - f_low) / (high - low)
 
-        # pure turbulent flow
-        f_high = self.turbulent_friction_factor(re)
-
-        return smoothing_function(re, low_reynolds, high_reynolds, f_low, f_high)
+        if re < start:
+            f_start = f_mid + slope * (start - midpoint)
+            return _cubic_hermite(re, low, start, f_low, f_start, -f_low / low, slope)
+        if re > end:
+            f_end = f_mid + slope * (end - midpoint)
+            # Derivative of the Petukhov correlation at the turbulent boundary.
+            turbulent_slope = -2 * 0.79 * f_high**1.5 / high
+            return _cubic_hermite(re, end, high, f_end, f_high, slope, turbulent_slope)
+        return f_mid + slope * (re - midpoint)
 
     @staticmethod
     def laminar_friction_factor(re: float):

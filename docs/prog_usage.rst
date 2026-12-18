@@ -164,5 +164,29 @@ Coaxial
    :width: 600
    :alt: Cross-section of a concentric coaxial borehole
 
+Smooth-pipe friction factor
+---------------------------
+
+``Pipe.friction_factor(re)`` returns the Darcy friction factor for a positive,
+finite Reynolds number. It uses :math:`64/\mathrm{Re}` through Re = 2,000 and
+the Petukhov correlation from Re = 4,000 upward.
+
+Between Re = 2,300 and 3,700 the friction factor follows a straight line.
+At Re = 3,000 it equals the average of the friction factors at 2,000 and
+4,000. Its slope is 1.518 times the slope between those two endpoints.
+Cubic Hermite interpolation over Re = 2,000–2,300 and 3,700–4,000 matches
+both the value and slope at each join. These transition parameters are
+modeling choices and have not been calibrated against measurements.
+
+For example, a 100 m single U-tube has 200 m of straight pipe. This example
+calculates pressure loss per metre of borehole at 10 L/min and 15 °C,
+excluding the bend and fittings::
+
+    from bhr.pipe import Pipe
+
+    pipe = Pipe(0.033401, 11, 200, 0.4, "propylene_glycol", 0.25)
+    loss_per_m = pipe.pressure_loss_v_dot(10 / 60000, 15) / 100
+    print(f"{loss_per_m:.2f} Pa/m")  # 104.48 Pa/m
+
 .. toctree::
    :maxdepth: 2
