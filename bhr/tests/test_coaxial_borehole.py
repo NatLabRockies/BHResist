@@ -1,3 +1,4 @@
+from math import pi
 from unittest import TestCase
 
 from scp import get_fluid
@@ -71,8 +72,25 @@ class TestCoaxialBorehole(TestCase):
         self.assertAlmostEqual(coax.re_annulus(m_dot=0.1, temp=20), 1506.215, delta=1e-3)
         # transitional flow
         self.assertAlmostEqual(coax.re_annulus(m_dot=0.2, temp=20), 3012.430, delta=1e-3)
-        # turbulent flow
         self.assertAlmostEqual(coax.re_annulus(m_dot=0.5, temp=20), 7531.077, delta=1e-3)
+
+    def test_vdot_to_re_annulus(self):
+        coax = Coaxial(**self.inputs)
+        for m_dot, temp in [(0.0, 20), (0.1, 5), (0.2, 20), (1.0, 30)]:
+            with self.subTest(m_dot=m_dot, temp=temp):
+                v_dot = m_dot / coax.fluid.density(temp)
+                self.assertAlmostEqual(coax.vdot_to_re_annulus(v_dot, temp), coax.re_annulus(m_dot, temp))
+
+    def test_annular_reynolds_from_velocity(self):
+        coax = Coaxial(**self.inputs)
+        fluid = get_fluid("propylene_glycol", concentration=0.2)
+        coax.set_fluid(fluid)
+        outer = coax.outer_pipe.pipe_inner_diameter
+        inner = coax.inner_pipe.pipe_outer_diameter
+        v_dot = 0.0005  # m³/s through each passage
+        velocity = v_dot / (pi * (outer**2 - inner**2) / 4)
+        expected = fluid.density(20) * velocity * (outer - inner) / fluid.mu(20)
+        self.assertAlmostEqual(coax.vdot_to_re_annulus(v_dot=v_dot, temp=20), expected)
 
     def test_laminar_nusselt_annulus(self):
         coax = Coaxial(**self.inputs)

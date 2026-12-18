@@ -64,6 +64,13 @@ class TestPipe(unittest.TestCase):
         tol = 0.1
         self.assertAlmostEqual(p.mdot_to_re(0.1, 20), 4649.9, delta=tol)
 
+    def test_vdot_to_re(self):
+        pipe = Pipe(**self.inputs)
+        for m_dot, temp in [(0.0, 20), (0.1, 5), (0.5, 30)]:
+            with self.subTest(m_dot=m_dot, temp=temp):
+                v_dot = pipe.mdot_to_vdot(m_dot, temp)
+                self.assertAlmostEqual(pipe.vdot_to_re(v_dot, temp), pipe.mdot_to_re(m_dot, temp))
+
     def test_mass_to_volume_flow(self):
         pipe = Pipe(**self.inputs)
         mass_flow_rate = 0.1

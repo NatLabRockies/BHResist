@@ -94,6 +94,20 @@ class Coaxial:
 
         return 4 * m_dot / (self.fluid.mu(temp) * self.annular_wetted_perimeter)
 
+    def vdot_to_re_annulus(self, v_dot: float, temp: float) -> float:
+        """
+        Calculate the annular Reynolds number from volumetric flow.
+
+        Both passages carry the full borehole flow. For the inner pipe,
+        use ``inner_pipe.vdot_to_re(v_dot, temp)``.
+
+        :param v_dot: total borehole volumetric flow rate, m³/s
+        :param temp: fluid temperature, °C
+        :return: dimensionless annular Reynolds number
+        """
+        m_dot = self.fluid.density(temp) * v_dot
+        return self.re_annulus(m_dot, temp)
+
     def laminar_nusselt_annulus(self):
         """
         Laminar Nusselt numbers for annulus flow
