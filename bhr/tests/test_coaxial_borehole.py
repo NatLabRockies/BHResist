@@ -26,6 +26,12 @@ class TestCoaxialBorehole(TestCase):
         coax = Coaxial(**self.inputs)
         self.assertEqual(coax.borehole_diameter, 0.115)
 
+    def test_invalid_annulus_diameters(self):
+        for field in ("inner_pipe_outer_diameter", "outer_pipe_outer_diameter"):
+            for value in (0.0, -0.01, float("nan"), float("inf"), float("-inf")):
+                with self.subTest(field=field, value=value), self.assertRaisesRegex(ValueError, "finite and positive"):
+                    Coaxial(**(self.inputs | {field: value}))
+
     def test_closed_annulus(self):
         self.inputs.update(
             outer_pipe_outer_diameter=0.068,
