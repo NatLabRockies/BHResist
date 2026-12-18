@@ -1,9 +1,10 @@
 from math import log as ln
-from math import pi, sqrt
+from math import pi
 
 from scp.base_fluid import BaseFluid
 
 from bhr.enums import DoubleUPipeInletArrangement
+from bhr.geometry import validate_shank_space
 from bhr.u_tube import UTube
 from bhr.utilities import coth
 
@@ -89,21 +90,11 @@ class DoubleUTube(UTube):
             self.grout_conductivity + self.soil_conductivity
         )
 
-        # Check if shank spacing realistic
-        lower_shank_space_limit = sqrt(pipe_outer_diameter**2 / 2)
-        upper_shank_space_limit = 0.5 * (borehole_diameter - pipe_outer_diameter)
-        if shank_space < lower_shank_space_limit:
-            msg = (
-                "Shank spacing is too small and must be greater than the 2 pipe radii to prevent "
-                "pipes from overlapping."
-            )
-            raise AssertionError(msg)
-        elif shank_space > upper_shank_space_limit:
-            msg = (
-                "Shank spacing is too large and must be less than the borehole radius minus the pipe radius "
-                "to prevent pipes from extending beyond the borehole wall."
-            )
-            raise AssertionError(msg)
+        try:
+            validate_shank_space(borehole_diameter, pipe_outer_diameter, shank_space, double=True)
+        except ValueError as exc:
+            # Preserve the constructor's existing exception type.
+            raise AssertionError(str(exc)) from exc
 
         # static parameters - calc_bh_resist_local
         self.p_pc = self.pipe_radius**2 / (4 * self.pipe_centers_radius**2)

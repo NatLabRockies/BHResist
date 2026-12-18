@@ -3,6 +3,7 @@ from math import log, pi
 from scp.base_fluid import BaseFluid
 
 from bhr.fluid import resolve_fluid
+from bhr.geometry import validate_annulus
 from bhr.pipe import Pipe
 from bhr.utilities import coth, smoothing_function
 
@@ -68,6 +69,7 @@ class Coaxial:
             fluid=self.fluid,
         )
 
+        validate_annulus(self.inner_pipe.pipe_outer_diameter, self.outer_pipe.pipe_inner_diameter)
         self.annular_hydraulic_diameter = self.outer_pipe.pipe_inner_diameter - self.inner_pipe.pipe_outer_diameter
         self.annular_wetted_perimeter = pi * (self.outer_pipe.pipe_inner_diameter + self.inner_pipe.pipe_outer_diameter)
 

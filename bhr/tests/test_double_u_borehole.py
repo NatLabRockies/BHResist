@@ -1,3 +1,4 @@
+from math import sqrt
 from unittest import TestCase
 from unittest.mock import patch
 
@@ -29,6 +30,26 @@ class TestDoubleUBorehole(TestCase):
     def test_init(self):
         bh = DoubleUTube(**self.inputs)
         self.assertEqual(bh.bh_length, 200)
+
+    def test_negative_pipe_diameter_and_spacing(self):
+        self.inputs.update(pipe_outer_diameter=-0.032, shank_space=-0.020)
+        with self.assertRaisesRegex(AssertionError, "pipe_outer_diameter"):
+            DoubleUTube(**self.inputs)
+
+    def test_invalid_shank_geometry(self):
+        for field in ("borehole_diameter", "pipe_outer_diameter", "shank_space"):
+            for value in (0.0, -0.01, float("nan"), float("inf"), float("-inf")):
+                with self.subTest(field=field, value=value), self.assertRaisesRegex(AssertionError, field):
+                    DoubleUTube(**(self.inputs | {field: value}))
+
+    def test_shank_space_at_contact(self):
+        self.inputs.update(borehole_diameter=0.150, pipe_outer_diameter=0.040)
+        # Adjacent legs touch at the lower limit and meet the wall at the upper limit.
+        for spacing in (0.040 / sqrt(2), 0.055):
+            with self.subTest(spacing=spacing):
+                self.inputs["shank_space"] = spacing
+                bh = DoubleUTube(**self.inputs)
+                self.assertEqual(bh.pipe_centers_radius, spacing)
 
     def test_shank_space_assert(self):
         # checks if code is raising error when shank space is too large
