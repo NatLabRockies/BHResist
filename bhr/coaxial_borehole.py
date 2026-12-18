@@ -5,6 +5,7 @@ from scp.base_fluid import BaseFluid
 from bhr.fluid import resolve_fluid
 from bhr.geometry import validate_annulus
 from bhr.pipe import Pipe
+from bhr.report import CoaxialBranches
 from bhr.utilities import coth, smoothing_function, validate_flow_rate
 
 
@@ -212,23 +213,22 @@ class Coaxial:
                  in K/(W/m)
 
         """
-        # resistances progressing from inside to outside
-        r_conv_inner_pipe = self.inner_pipe.calc_conv_resist(m_dot, temp)
-        r_cond_inner_pipe, r_cond_outer_pipe = self.calc_cond_resist()
-        r_conv_outside_inner_pipe = self.calc_conv_resist_annulus(m_dot, temp)[0]
-        r_conv_inside_outer_pipe = self.calc_conv_resist_annulus(m_dot, temp)[1]
-        r_cond_grout = log(self.borehole_diameter / self.outer_pipe.pipe_outer_diameter) / (
-            2 * pi * self.grout_conductivity
+        branches = self.calc_branches(m_dot, temp)
+        return [branches.series, branches.internal, branches.local]
+
+    def calc_branches(self, m_dot: float, temp: float) -> CoaxialBranches:
+        """Return the terms of Grundmann (2016), Equations 4.4 and 4.5, in m·K/W."""
+        inner_cond, outer_cond = self.calc_cond_resist()
+        annulus_inner, annulus_outer = self.calc_conv_resist_annulus(m_dot, temp)
+        return CoaxialBranches(
+            inner_fluid_convection=self.inner_pipe.calc_conv_resist(m_dot, temp),
+            inner_pipe_conduction=inner_cond,
+            annulus_inner_convection=annulus_inner,
+            annulus_outer_convection=annulus_outer,
+            outer_pipe_conduction=outer_cond,
+            grout=log(self.borehole_diameter / self.outer_pipe.pipe_outer_diameter)
+            / (2 * pi * self.grout_conductivity),
         )
-
-        # Grundmann (2016), Eq. 4.4: R_12 = R_a = R_c,dti + R_p,dt + R_c,ai.
-        r_internal_resist = sum([r_conv_inner_pipe, r_cond_inner_pipe, r_conv_outside_inner_pipe])
-
-        # Grundmann (2016), Eq. 4.5: R_b = R_c,ao + R_p,a + R_g.
-        r_borehole_resist = sum([r_conv_inside_outer_pipe, r_cond_outer_pipe, r_cond_grout])
-        total_series_resist = r_internal_resist + r_borehole_resist
-
-        return [total_series_resist, r_internal_resist, r_borehole_resist]
 
     def calc_effective_bh_resistance_uhf(self, m_dot, temp):
         """

@@ -17,6 +17,31 @@ the center-to-center distance between the two pipe legs. For a parallel double
 U-tube, the public mass-flow argument is the combined flow through both
 U-tubes; BHResist assigns half to each U-tube.
 
+Resistance breakdown
+--------------------
+
+For the same breakdown as the :doc:`command-line report <cli>`, load an
+exported configuration or use any of the initializers below.
+
+.. code-block:: python
+
+    import json
+    from pathlib import Path
+
+    from bhr.borehole import Borehole
+
+    bh = Borehole()
+    bh.init_from_dict(json.loads(Path("examples/double-u.json").read_text()))
+    report = bh.calc_resistance_report(mass_flow_rate=0.5, temperature=20)
+    print(report.totals.effective)
+    print(report.contributions.grout)
+    print(report.network.internal)
+
+The result includes ``per_leg`` for U-tubes or ``coaxial`` for coaxial models.
+Call ``report.to_dict()`` to get the numerical report without the CLI's
+configuration and schema version. The report requires a positive finite mass
+flow and a temperature within the fluid's property range.
+
 Fluid selection
 ---------------
 

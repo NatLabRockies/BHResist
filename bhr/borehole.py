@@ -1,3 +1,4 @@
+from math import isfinite
 from typing import cast
 
 from scp.base_fluid import BaseFluid
@@ -5,10 +6,15 @@ from scp.base_fluid import BaseFluid
 from bhr.coaxial_borehole import Coaxial
 from bhr.double_u_borehole import DoubleUTube
 from bhr.enums import BoreholeType, BoundaryCondition
+from bhr.report import Contributions, Network, PerLeg, ResistanceReport, SingleUNetwork, Totals
 from bhr.single_u_borehole import SingleUBorehole
 from bhr.utilities import set_boundary_condition_enum
 
 AnyBHType = Coaxial | DoubleUTube | SingleUBorehole | None
+
+
+class OperatingPointError(ValueError):
+    """The requested temperature or flow is outside the model's range."""
 
 
 class Borehole:
@@ -319,6 +325,70 @@ class Borehole:
             return self._bh.calc_effective_bh_resistance_ubwt(mass_flow_rate, temperature)
 
         raise NotImplementedError(f'Boundary Condition: "{self._boundary_condition}" implemented.')
+
+    def calc_resistance_report(self, mass_flow_rate: float, temperature: float) -> ResistanceReport:
+        """
+        Return additive contributions, totals and network terms in m·K/W.
+
+        :param mass_flow_rate: total borehole mass flow rate in kg/s
+        :param temperature: mean fluid temperature in Celsius
+        :raises OperatingPointError: if flow is invalid or temperature is outside the fluid range
+        """
+        model = self._bh
+        if model is None:
+            raise TypeError("Borehole not initialized")
+        if not isfinite(mass_flow_rate) or mass_flow_rate <= 0:
+            raise OperatingPointError("Total mass flow rate must be finite and positive (kg/s)")
+        fluid = model.fluid
+        if not fluid.t_min <= temperature <= fluid.t_max:
+            raise OperatingPointError(f"Mean fluid temperature must be between {fluid.t_min:g} and {fluid.t_max:g} °C")
+
+        effective = self.calc_bh_resist(mass_flow_rate, temperature)
+        circuit_flow = mass_flow_rate / 2 if isinstance(model, DoubleUTube) else mass_flow_rate
+        r_v = model.length / (circuit_flow * fluid.cp(temperature))
+        per_leg = None
+        coaxial = None
+        network: Network
+        if isinstance(model, Coaxial):
+            coaxial = model.calc_branches(circuit_flow, temperature)
+            local = coaxial.local
+            network = Network(coaxial.internal, r_v)
+            convection = coaxial.annulus_outer_convection
+            conduction = coaxial.outer_pipe_conduction
+            grout = coaxial.grout
+        else:
+            if isinstance(model, SingleUBorehole):
+                legs = 2
+                local = model.calc_local_bh_resistance(circuit_flow, temperature)
+                internal = model.calc_total_internal_bh_resistance(circuit_flow, temperature)
+                try:
+                    coupling = model.direct_coupling(internal, local)
+                except ZeroDivisionError:
+                    # An open delta branch does not invalidate the other resistances.
+                    coupling = None
+                network = SingleUNetwork(internal, r_v, coupling, 2 * local)
+            else:
+                legs = 4
+                local = model.calc_bh_resist_local(circuit_flow, temperature)
+                network = Network(model.calc_internal_resist(circuit_flow, temperature), r_v)
+
+            leg_conv = model.calc_conv_resist(circuit_flow, temperature)
+            leg_cond = model.calc_cond_resist()
+            per_leg = PerLeg(leg_conv, leg_cond, leg_conv + leg_cond)
+            convection = leg_conv / legs
+            conduction = leg_cond / legs
+            grout = local - per_leg.fluid_pipe / legs
+
+        return ResistanceReport(
+            temperature,
+            mass_flow_rate,
+            circuit_flow,
+            Contributions(convection, conduction, grout, effective - local),
+            Totals(local, effective),
+            network,
+            per_leg,
+            coaxial,
+        )
 
     def calc_pipe_cond_resist(self) -> float:
         """

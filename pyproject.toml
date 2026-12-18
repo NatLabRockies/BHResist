@@ -30,6 +30,9 @@ classifiers = [
     "Topic :: Scientific/Engineering",
 ]
 
+[project.scripts]
+bhresist = "bhr.cli:main"
+
 [project.urls]
 Repository = "https://github.com/NatLabRockies/BHResist"
 Documentation = "https://bhresist.readthedocs.io/"

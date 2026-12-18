@@ -46,6 +46,7 @@ Environment,* 25(8) pp. 980–992. https://doi.org/10.1080/23744731.2019.1620565
    :maxdepth: 2
    :caption: Contents:
 
+   cli
    prog_usage
    borehole
    single_bh
