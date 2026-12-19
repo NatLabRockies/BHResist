@@ -42,7 +42,9 @@ export function breakdownHelp(key: keyof Report['contributions'], report: Report
       }
       return explanations[key] + ` The ${legs} legs act in parallel, so the borehole contribution is the per-leg value divided by ${legs}.`;
     case 'grout':
-      return `Resistance to heat conduction through the grout between the ${report.coaxial ? 'outer pipe' : 'U-tube legs'} and the borehole wall.`;
+      return report.coaxial
+        ? 'Resistance to heat conduction through the grout between the outer pipe and the borehole wall.'
+        : 'The portion of local borehole resistance that remains after subtracting the fluid convection and pipe conduction contributions.';
     case 'axial_correction':
       if (report.coaxial) {
         return 'Accounts for changes in fluid temperature along the borehole and heat exchange between the inner pipe and the annulus.';

@@ -130,7 +130,13 @@ for (const [name, file] of [['Single U-tube', 'single-u'], ['Double U-tube', 'do
     const convection = terms.first();
     await expect(convection).toHaveAccessibleName(coaxial ? /^Annulus outer surface convection/ : /^Fluid convection/);
     await expect(terms.nth(1)).toHaveAccessibleName(coaxial ? /^Outer pipe conduction/ : /^Pipe conduction/);
-    await expect(terms.nth(2)).toHaveAccessibleName(coaxial ? /^Grout conduction/ : /^Grout Rg$/);
+    await expect(terms.nth(2)).toHaveAccessibleName(coaxial ? /^Grout conduction Rg$/ : /^Effective grout resistance Rg$/);
+    await expect(terms.nth(2)).toHaveAccessibleDescription(coaxial ? /outer pipe and the borehole wall/ : /after subtracting/);
+    await expect(page.getByRole('columnheader').last()).toHaveText('Share of Rb*');
+    await expect(page.locator('.panel table + p')).toHaveText(
+      'Component shares represent equivalent contributions to effective borehole thermal resistance ' +
+      'at the specified operating conditions. They do not represent the fraction of heat transferred ' +
+      'through each component or the sensitivity of total resistance to individual design parameters.');
     const axial = terms.nth(3);
     await expect(axial).toHaveAccessibleName(/^Axial temperature correction/);
     if (coaxial) {
