@@ -345,7 +345,13 @@
                           <span explanation>{{ resistanceHelp(entry.key, r) }}</span>
                         </bhr-tooltip>
                       </dt>
-                      <dd>{{ entry.value === null ? 'Undefined' : (entry.value * units().resistance.scale | number:'1.8-8') }}</dd>
+                      <dd>
+                        @if (entry.value === null) {
+                          {{ entry.key === 'direct_coupling' ? '∞' : 'Undefined' }}
+                        } @else {
+                          {{ entry.value * units().resistance.scale | number:'1.8-8' }}
+                        }
+                      </dd>
                     </div>
                   }
                 </dl>

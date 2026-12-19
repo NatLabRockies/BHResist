@@ -21,7 +21,8 @@ const explanations: Record<string, string> = {
   series:
     'The sum of the internal resistance between the two streams and the local resistance from the annulus to the borehole wall.',
   direct_coupling:
-    'The direct branch between legs 1 and 2 in the single U-tube network. This branch can be negative or undefined even when the total internal resistance is positive.',
+    'Equivalent thermal resistance directly coupling the two U-tube legs in the delta network. ' +
+    'This mathematical representation can produce negative or infinite values while the total internal resistance (Rₐ) remains positive.',
   leg_to_wall:
     'Resistance from one U-tube leg to the borehole wall. The two identical branches act in parallel, so each has twice the local borehole resistance.',
   convection:

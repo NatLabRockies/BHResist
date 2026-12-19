@@ -108,6 +108,10 @@ for (const [name, file] of [['Single U-tube', 'single-u'], ['Double U-tube', 'do
     await expect(page.locator('.panel .symbol:empty')).toHaveCount(0);
     if (name === 'Single U-tube') {
       await expect(symbol('direct coupling').locator('sub')).toHaveText('12');
+      await expect(page.locator('#model-direct_coupling')).toContainText(
+        /delta network.*negative or infinite values while the total internal resistance \(Rₐ\) remains positive/);
+      await expect(page.locator('.panel dl div').filter({hasText: 'direct coupling'}).locator('dd'))
+        .toHaveText(report.network.direct_coupling.toFixed(8));
       await expect(symbol('leg to wall')).toHaveText('2Rb');
       await expect(symbol('fluid pipe')).toHaveText('Rp');
     } else if (name === 'Double U-tube') {
@@ -238,6 +242,25 @@ for (const [name, file] of [['Single U-tube', 'single-u'], ['Double U-tube', 'do
     await expect(page.locator('.panel')).toContainText('flow parameter');
   });
 }
+
+test('single U-tube shows infinite direct resistance when Ra equals 4Rb', async ({page}) => {
+  // Supply the open-branch report directly to avoid relying on exact floating-point equality in Pyodide.
+  const report = await exportedReport(page);
+  report.network.internal = 4 * report.totals.local;
+  report.network.direct_coupling = null;
+  await page.route('**/worker.js', route => route.fulfill({
+    contentType: 'application/javascript',
+    body: `self.onmessage = ({data}) => self.postMessage({id: data.id, result: {report: ${JSON.stringify(report)}}});
+           self.postMessage({ready: true});`,
+  }));
+  await page.reload();
+  await page.getByRole('button', {name: 'Model details'}).click();
+  const coupling = page.locator('.panel dl div').filter({hasText: 'direct coupling'}).locator('dd');
+  await expect(coupling).toHaveText('∞');
+  await page.getByRole('button', {name: 'IP', exact: true}).click();
+  await expect(coupling).toHaveText('∞');
+  expect((await exportedReport(page)).network.direct_coupling).toBeNull();
+});
 
 test('IP edits convert to SI and preserve the volumetric operating point', async ({page}) => {
   const field = (name: string) => page.getByRole('spinbutton', {name, exact: true});
