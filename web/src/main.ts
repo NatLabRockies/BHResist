@@ -37,7 +37,7 @@ class App {
   protected readonly components = [
     { key: 'convection', name: 'Fluid convection', coaxialName: 'Annulus outer surface convection', color: '#3994ec' },
     { key: 'pipe_conduction', name: 'Pipe conduction', coaxialName: 'Outer pipe conduction', color: '#7062da' },
-    { key: 'grout', name: 'Grout', coaxialName: 'Grout conduction', color: '#10a496' },
+    { key: 'grout', name: 'Effective grout resistance', coaxialName: 'Grout conduction', color: '#10a496' },
     { key: 'axial_correction', name: 'Axial temperature correction', color: '#f2a13d' },
   ] as const;
 

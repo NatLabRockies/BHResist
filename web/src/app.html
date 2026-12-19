@@ -237,7 +237,13 @@
                   }
                 </div>
                 <table>
-                  <thead><tr><th>Component</th><th>{{ units().resistance.label }}</th><th>Share</th></tr></thead>
+                  <thead>
+                    <tr>
+                      <th>Component</th>
+                      <th>{{ units().resistance.label }}</th>
+                      <th>Share of R<sub>b</sub>*</th>
+                    </tr>
+                  </thead>
                   <tbody>
                     @for (term of components; track term.key) {
                       <tr>
@@ -274,6 +280,11 @@
                     }
                   </tbody>
                 </table>
+                <p><em>
+                  Component shares represent equivalent contributions to effective borehole thermal resistance
+                  at the specified operating conditions. They do not represent the fraction of heat transferred
+                  through each component or the sensitivity of total resistance to individual design parameters.
+                </em></p>
               </div>
             }
             @case ('Hydraulics') {
@@ -334,7 +345,13 @@
                           <span explanation>{{ resistanceHelp(entry.key, r) }}</span>
                         </bhr-tooltip>
                       </dt>
-                      <dd>{{ entry.value === null ? 'Undefined' : (entry.value * units().resistance.scale | number:'1.8-8') }}</dd>
+                      <dd>
+                        @if (entry.value === null) {
+                          {{ entry.key === 'direct_coupling' ? '∞' : 'Undefined' }}
+                        } @else {
+                          {{ entry.value * units().resistance.scale | number:'1.8-8' }}
+                        }
+                      </dd>
                     </div>
                   }
                 </dl>
