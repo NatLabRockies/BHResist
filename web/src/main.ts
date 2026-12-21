@@ -8,8 +8,8 @@ import { Diagram } from './diagram';
 import { Icon } from './icons';
 import { tokenizeJson } from './json-highlight';
 import { Limits, NumberField } from './number-field';
-import { Config, examples, FluidProperties, fluids, Kind, pipeSizes, Report, types } from './model';
-import { breakdownHelp, resistanceHelp } from './resistance-help';
+import { Config, examples, FlowConfiguration, FluidProperties, fluids, isSeries, Kind, pipeSizes, Report, types } from './model';
+import { breakdownHelp, internalArrangement, resistanceHelp } from './resistance-help';
 import { Tooltip } from './tooltip';
 import { FlowUnit, flowSteps, flowUnits, systems, Unit, volumeUnits } from './units';
 
@@ -34,6 +34,8 @@ class App {
   protected readonly tabs = ['Thermal resistance', 'Hydraulics', 'Model details'];
   protected readonly breakdownHelp = breakdownHelp;
   protected readonly resistanceHelp = resistanceHelp;
+  protected readonly internalArrangement = internalArrangement;
+  protected readonly isSeries = isSeries;
   protected readonly components = [
     { key: 'convection', name: 'Fluid convection', coaxialName: 'Annulus outer surface convection', color: '#3994ec' },
     { key: 'pipe_conduction', name: 'Pipe conduction', coaxialName: 'Outer pipe conduction', color: '#7062da' },
@@ -119,6 +121,7 @@ class App {
 
   private readonly worker = new Worker(new URL('worker.js', document.baseURI), { type: 'module' });
   private metricVolume: FlowUnit = 'L/min';
+  private parallelBoundary = examples.double_u_tube.boundary_condition;
   private revision = 0;
   private timer?: number;
   private editor?: HTMLDialogElement;
@@ -148,6 +151,7 @@ class App {
         return;
       }
       this.config.set(structuredClone(result.configuration));
+      this.parallelBoundary = result.configuration.boundary_condition;
       this.editor.close();
       this.editor = undefined;
       if (!result.report) {
@@ -185,7 +189,19 @@ class App {
     this.schedule();
   }
 
-  // The double U-tube fields include every single U-tube field, plus the inlet arrangement.
+  protected changeConnection(flow: FlowConfiguration) {
+    const c = this.config();
+    if (!('double_u_tube' in c)) return;
+    if (!isSeries(c)) this.parallelBoundary = c.boundary_condition;
+    this.config.set({
+      ...c,
+      boundary_condition: flow === 'SERIES' ? 'uniform_borehole_wall_temp' : this.parallelBoundary,
+      double_u_tube: { ...c.double_u_tube, flow_configuration: flow },
+    });
+    this.schedule();
+  }
+
+  // Pipe dimensions and inlet arrangement can be edited independently of the boundary condition.
   protected setUTube<K extends keyof UTube>(key: K, value: UTube[K] | null) {
     this.setPipe(key, value);
   }

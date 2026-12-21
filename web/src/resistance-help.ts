@@ -1,4 +1,4 @@
-import type { Report } from './model';
+import { Config, isSeries, Report } from './model';
 
 // The breakdown and Model details share the same coaxial branch definitions.
 const explanations: Record<string, string> = {
@@ -41,6 +41,9 @@ export function breakdownHelp(key: keyof Report['contributions'], report: Report
       if (report.coaxial) {
         return key === 'convection' ? explanations.annulus_outer_convection : explanations.outer_pipe_conduction;
       }
+      if (isSeries(report.configuration)) {
+        return explanations[key] + ' Each leg carries the full flow. Its resistance divided by four gives the equivalent contribution to local borehole resistance.';
+      }
       return explanations[key] + ` The ${legs} legs act in parallel, so the borehole contribution is the per-leg value divided by ${legs}.`;
     case 'grout':
       return report.coaxial
@@ -50,24 +53,40 @@ export function breakdownHelp(key: keyof Report['contributions'], report: Report
       if (report.coaxial) {
         return 'Accounts for changes in fluid temperature along the borehole and heat exchange between the inner pipe and the annulus.';
       }
+      if (isSeries(report.configuration)) {
+        return 'Accounts for temperature changes along the four legs and heat exchange between the two U-tubes connected in series. The calculation uses both internal resistances.';
+      }
       return 'The difference between effective and local resistance accounts for changes in fluid temperature along the borehole and thermal short-circuiting between the downward and upward flows in the U-tube legs.';
   }
+}
+
+export function internalArrangement(key: string, config: Config) {
+  if (!('double_u_tube' in config)) return null;
+  const diagonal = config.double_u_tube.pipe_inlet_arrangement === 'DIAGONAL';
+  if (key === 'internal') return diagonal ? 'diagonal' : 'adjacent';
+  if (key === 'other_arrangement_internal') return diagonal ? 'adjacent' : 'diagonal';
+  return null;
 }
 
 export function resistanceHelp(key: string, report: Report): string {
   const config = report.configuration;
   if (key === 'flow_parameter') {
+    if (isSeries(config)) {
+      return 'Borehole length divided by the product of total mass flow rate and fluid specific heat. Each U-tube carries the full flow.';
+    }
     return 'Borehole length divided by the product of circuit mass flow rate and fluid specific heat.' +
       ('double_u_tube' in config ? ' Each parallel U-tube carries half the total flow.' : '');
+  }
+  const arrangement = internalArrangement(key, config);
+  if (arrangement) {
+    const symbol = `The superscript ${arrangement[0]} means ${arrangement} inlets.`;
+    return key === 'other_arrangement_internal'
+      ? `The series model also uses the internal resistance for the other inlet arrangement to account for heat exchange between U-tubes. ${symbol}`
+      : `Resistance to heat exchange between downward and upward flows. ${symbol}`;
   }
   if (key === 'internal') {
     if (report.coaxial) {
       return 'Resistance between the inner pipe fluid and the annular fluid. The two streams are numbered 1 and 2, so their coupling resistance equals the internal resistance.';
-    }
-    if ('double_u_tube' in config) {
-      const diagonal = config.double_u_tube.pipe_inlet_arrangement === 'DIAGONAL';
-      return 'Resistance to heat exchange between downward and upward flows. ' +
-        (diagonal ? 'The superscript d means diagonal inlets.' : 'The superscript a means adjacent inlets.');
     }
     return 'Total resistance to heat exchange between the downward and upward flows in the two U-tube legs.';
   }
