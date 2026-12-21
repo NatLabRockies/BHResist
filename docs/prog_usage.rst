@@ -30,16 +30,22 @@ exported configuration or use any of the initializers below.
     from pathlib import Path
 
     from bhr.borehole import Borehole
+    from bhr.report import ParallelDoubleUNetwork
 
     bh = Borehole()
     bh.init_from_dict(json.loads(Path("examples/double-u.json").read_text()))
     report = bh.calc_resistance_report(mass_flow_rate=0.5, temperature=20)
+    print(isinstance(report.network, ParallelDoubleUNetwork))  # True for the example
     print(report.hydraulics.pressure_loss_kpa)
     print(report.totals.effective)
     print(report.contributions.grout)
     print(report.network.internal)
 
 The result includes ``per_leg`` for U-tubes or ``coaxial`` for coaxial models.
+The four network classes in ``bhr.report`` are
+``SingleUNetwork``, ``ParallelDoubleUNetwork``, ``SeriesDoubleUNetwork`` and
+``CoaxialNetwork``. Each inherits ``internal`` and ``flow_parameter`` from ``Network``.
+
 Call ``report.to_dict()`` to get the numerical report without the CLI's
 configuration and schema version. The report requires a positive finite mass
 flow and a temperature within the fluid's property range.

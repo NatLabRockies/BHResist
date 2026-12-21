@@ -8,8 +8,10 @@ from bhr.double_u_borehole import DoubleUTube
 from bhr.enums import BoreholeType, BoundaryCondition, DoubleUFlowConfiguration, DoubleUPipeInletArrangement
 from bhr.report import (
     CoaxialHydraulics,
+    CoaxialNetwork,
     Contributions,
     Network,
+    ParallelDoubleUNetwork,
     PerLeg,
     ResistanceReport,
     SeriesDoubleUNetwork,
@@ -383,7 +385,7 @@ class Borehole:
             )
             coaxial = model.calc_branches(circuit_flow, temperature)
             local = coaxial.local
-            network = Network(coaxial.internal, r_v)
+            network = CoaxialNetwork(coaxial.internal, r_v)
             convection = coaxial.annulus_outer_convection
             conduction = coaxial.outer_pipe_conduction
             grout = coaxial.grout
@@ -416,7 +418,7 @@ class Borehole:
                     other_internal = model.calc_internal_resist(circuit_flow, temperature, other)
                     network = SeriesDoubleUNetwork(internal, r_v, other_internal)
                 else:
-                    network = Network(internal, r_v)
+                    network = ParallelDoubleUNetwork(internal, r_v)
 
             leg_conv = model.calc_conv_resist(circuit_flow, temperature)
             leg_cond = model.calc_cond_resist()

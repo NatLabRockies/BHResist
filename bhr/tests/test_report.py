@@ -7,7 +7,14 @@ from scp import get_fluid
 
 from bhr.borehole import Borehole
 from bhr.pipe import Pipe
-from bhr.report import CoaxialHydraulics, SingleUNetwork, UTubeHydraulics
+from bhr.report import (
+    CoaxialHydraulics,
+    CoaxialNetwork,
+    Network,
+    ParallelDoubleUNetwork,
+    SingleUNetwork,
+    UTubeHydraulics,
+)
 
 EXAMPLES = Path(__file__).parents[1] / "examples"
 
@@ -97,6 +104,30 @@ def test_report(filename, arrangement, uhf, ubwt, boundary):
                 assert report.network.leg_to_wall == 2 * report.totals.local
                 assert report.network.direct_coupling == bh._bh.calc_direct_coupling_resistance(flow, temperature)[0]
                 assert report.network.internal == bh._bh.calc_total_internal_bh_resistance(flow, temperature)
+
+
+@pytest.mark.parametrize(
+    ("filename", "configuration", "network_type"),
+    [
+        ("double-u.json", None, ParallelDoubleUNetwork),
+        ("double-u.json", "PARALLEL", ParallelDoubleUNetwork),
+        ("coaxial.json", None, CoaxialNetwork),
+    ],
+)
+def test_network_type_preserves_serialized_fields(filename, configuration, network_type):
+    inputs = json.loads((EXAMPLES / filename).read_text())
+    if configuration:
+        inputs["double_u_tube"]["flow_configuration"] = configuration
+    bh = Borehole()
+    bh.init_from_dict(inputs)
+    report = bh.calc_resistance_report(0.5, 20)
+
+    assert isinstance(report.network, network_type)
+    assert isinstance(report.network, Network)
+    assert report.to_dict()["network"] == {
+        "internal": report.network.internal,
+        "flow_parameter": report.network.flow_parameter,
+    }
 
 
 def test_report_requires_initialized_borehole():
