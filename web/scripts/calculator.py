@@ -52,7 +52,14 @@ def calculate(
             result["error"] = {"temperatureRange": result["temperatureRange"]}
             return json.dumps(result, allow_nan=False)
         density = fluid.density(temperature)
-        result["density"] = density
+        result["fluidProperties"] = {
+            "density": density,
+            "dynamicViscosity": fluid.mu(temperature),
+            "specificHeat": fluid.cp(temperature),
+            "conductivity": fluid.k(temperature),
+            "prandtl": fluid.prandtl(temperature),
+            "freezePoint": fluid.freeze_point(concentration),
+        }
         if config is None or flow is None:
             return json.dumps(result, allow_nan=False)
         if not isfinite(flow) or flow <= 0:

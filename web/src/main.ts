@@ -8,7 +8,7 @@ import { Diagram } from './diagram';
 import { Icon } from './icons';
 import { tokenizeJson } from './json-highlight';
 import { Limits, NumberField } from './number-field';
-import { Config, examples, fluids, Kind, pipeSizes, Report, types } from './model';
+import { Config, examples, FluidProperties, fluids, Kind, pipeSizes, Report, types } from './model';
 import { breakdownHelp, resistanceHelp } from './resistance-help';
 import { Tooltip } from './tooltip';
 import { FlowUnit, flowSteps, flowUnits, systems, Unit, volumeUnits } from './units';
@@ -56,7 +56,7 @@ class App {
   protected readonly error = signal<InputError>('');
   protected readonly json = signal('');
   protected readonly importError = signal<InputError>('');
-  private readonly density = signal<number | null>(null);
+  protected readonly fluidProperties = signal<FluidProperties | null>(null);
   private readonly fields = viewChildren(NumberField);
 
   protected readonly kind = computed(() => this.config().borehole_type as Kind);
@@ -160,7 +160,7 @@ class App {
     }
     const range = result.temperatureRange ?? result.error?.temperatureRange;
     if (range) this.temperatureLimits.set({ min: range[0], max: range[1] });
-    this.density.set(result.density ?? null);
+    this.fluidProperties.set(result.fluidProperties ?? null);
     if (data.propertiesOnly) return;
     this.error.set(result.error || '');
     this.volumeFlow.set(result.volumeFlow ?? 0);
@@ -227,14 +227,14 @@ class App {
   }
 
   protected canUseFlowUnit(unit: string) {
-    return this.volumetric() === (unit in volumeUnits) || this.flow() === null || this.density() !== null;
+    return this.volumetric() === (unit in volumeUnits) || this.flow() === null || this.fluidProperties() !== null;
   }
 
   protected changeFlowUnit(unit: FlowUnit) {
     const flow = this.flow();
-    const density = this.density();
     if (this.volumetric() !== (unit in volumeUnits) && flow !== null) {
-      if (density === null) return;
+      const density = this.fluidProperties()?.density;
+      if (density === undefined) return;
       this.flow.set(this.volumetric() ? flow * density : flow / density);
     }
     this.flowUnit.set(unit);
@@ -260,7 +260,7 @@ class App {
     if (!editor && invalid) {
       this.pending.set(false);
       this.report.set(null);
-      this.density.set(null);
+      this.fluidProperties.set(null);
       const { min, max } = this.temperatureLimits();
       if (invalid.label() === 'Temperature' && invalid.value() !== null && min !== undefined && max !== undefined) {
         this.error.set({ temperatureRange: [min, max] });

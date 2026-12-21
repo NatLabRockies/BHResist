@@ -288,23 +288,60 @@
               </div>
             }
             @case ('Hydraulics') {
-              <div class="panel">
-                <h2>Flow and pressure loss</h2>
-                <dl>
-                  <div><dt>Total mass flow</dt><dd>{{ r.mass_flow_rate_kg_s * units().mass.scale | number:'1.0-7' }} {{ units().mass.label }}</dd></div>
-                  <div><dt>Total volumetric flow</dt><dd>{{ volumeFlow() * units().volume.scale | number:'1.0-6' }} {{ units().volume.label }}</dd></div>
-                  @if (re) {
-                    <div><dt>Flow per U-tube</dt><dd>{{ r.circuit_mass_flow_rate_kg_s * units().mass.scale | number:'1.0-7' }} {{ units().mass.label }}</dd></div>
-                    <div><dt>Reynolds number per U-tube</dt><dd>{{ re }}</dd></div>
-                  } @else {
-                    <div><dt>Inner pipe Reynolds number</dt><dd>{{ innerRe }}</dd></div>
-                    <div><dt>Annulus Reynolds number</dt><dd>{{ annulusRe }}</dd></div>
-                    <div><dt>Inner pipe pressure loss</dt><dd>{{ r.hydraulics.inner_pipe_pressure_loss_kpa! * units().pressure.scale | number:'1.5-5' }} {{ units().pressure.label }}</dd></div>
-                    <div><dt>Annulus pressure loss</dt><dd>{{ r.hydraulics.annulus_pressure_loss_kpa! * units().pressure.scale | number:'1.5-5' }} {{ units().pressure.label }}</dd></div>
-                  }
-                  <div><dt>Total pressure loss</dt><dd>{{ totalPressure }} {{ units().pressure.label }}</dd></div>
-                </dl>
-                <p><em>Pressure loss includes straight pipe sections only.</em></p>
+              <div class="panel hydraulics">
+                <section aria-labelledby="flow-heading">
+                  <h2 id="flow-heading">Flow and pressure loss</h2>
+                  <dl>
+                    <div><dt>Total mass flow</dt><dd>{{ r.mass_flow_rate_kg_s * units().mass.scale | number:'1.0-7' }} {{ units().mass.label }}</dd></div>
+                    <div><dt>Total volumetric flow</dt><dd>{{ volumeFlow() * units().volume.scale | number:'1.0-6' }} {{ units().volume.label }}</dd></div>
+                    @if (re) {
+                      <div><dt>Flow per U-tube</dt><dd>{{ r.circuit_mass_flow_rate_kg_s * units().mass.scale | number:'1.0-7' }} {{ units().mass.label }}</dd></div>
+                      <div><dt>Reynolds number per U-tube</dt><dd>{{ re }}</dd></div>
+                    } @else {
+                      <div><dt>Inner pipe Reynolds number</dt><dd>{{ innerRe }}</dd></div>
+                      <div><dt>Annulus Reynolds number</dt><dd>{{ annulusRe }}</dd></div>
+                      <div><dt>Inner pipe pressure loss</dt><dd>{{ r.hydraulics.inner_pipe_pressure_loss_kpa! * units().pressure.scale | number:'1.5-5' }} {{ units().pressure.label }}</dd></div>
+                      <div><dt>Annulus pressure loss</dt><dd>{{ r.hydraulics.annulus_pressure_loss_kpa! * units().pressure.scale | number:'1.5-5' }} {{ units().pressure.label }}</dd></div>
+                    }
+                    <div><dt>Total pressure loss</dt><dd>{{ totalPressure }} {{ units().pressure.label }}</dd></div>
+                  </dl>
+                  <p><em>Pressure loss includes straight pipe sections only.</em></p>
+                </section>
+                @if (fluidProperties(); as fluid) {
+                  <section aria-labelledby="fluid-heading">
+                    <h2 id="fluid-heading">Fluid properties</h2>
+                    <dl>
+                      <div>
+                        <dt>Density</dt>
+                        <dd>{{ fluid.density * units().density.scale | number:'1.2-2' }} {{ units().density.label }}</dd>
+                      </div>
+                      <div>
+                        <dt>Dynamic viscosity</dt>
+                        <dd>{{ fluid.dynamicViscosity * units().dynamicViscosity.scale | number:'1.4-4' }} {{ units().dynamicViscosity.label }}</dd>
+                      </div>
+                      <div>
+                        <dt>Specific heat capacity</dt>
+                        <dd>{{ fluid.specificHeat * units().specificHeat.scale | number:(system() === 'SI' ? '1.2-2' : '1.4-4') }} {{ units().specificHeat.label }}</dd>
+                      </div>
+                      <div>
+                        <dt>Thermal conductivity</dt>
+                        <dd>{{ fluid.conductivity * units().conductivity.scale | number:'1.4-4' }} {{ units().conductivity.label }}</dd>
+                      </div>
+                      <div><dt>Prandtl number</dt><dd>{{ fluid.prandtl | number:'1.3-3' }}</dd></div>
+                      <div>
+                        <dt>Freeze point</dt>
+                        <dd>{{ units().temperature.display(fluid.freezePoint) | number:'1.2-2' }} {{ units().temperature.label }}</dd>
+                      </div>
+                    </dl>
+                    <p><em>
+                      {{ fluids[r.configuration.fluid_type] }}
+                      @if (r.configuration.fluid_type !== 'water') {
+                        ({{ percent.display(r.configuration.fluid_concentration) }}%)
+                      }
+                      at {{ units().temperature.display(r.temperature_c) }} {{ units().temperature.label }}
+                    </em></p>
+                  </section>
+                }
               </div>
             }
             @default {

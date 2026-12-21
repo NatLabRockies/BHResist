@@ -12,12 +12,13 @@ export class Unit {
 }
 
 const metresPerFoot = 0.3048;
+const kgPerPound = 0.45359237;
 const joulesPerBtu = 1055.05585262; // International Table Btu
 const conductivity = 3600 * metresPerFoot / (1.8 * joulesPerBtu);
 
 export const massUnits = {
   'kg/s': new Unit('kg/s'),
-  'lbm/s': new Unit('lbm/s', 1 / 0.45359237),
+  'lbm/s': new Unit('lbm/s', 1 / kgPerPound),
 };
 export const volumeUnits = {
   'L/min': new Unit('L/min', 60000),
@@ -38,6 +39,9 @@ export const systems = {
     diameter: new Unit('mm', 1000),
     length: new Unit('m'),
     conductivity: new Unit('W/(m·K)'),
+    density: new Unit('kg/m³'),
+    dynamicViscosity: new Unit('mPa·s', 1000),
+    specificHeat: new Unit('J/(kg·K)'),
     resistance: new Unit('m·K/W'),
     pressure: new Unit('kPa'),
     mass: massUnits['kg/s'],
@@ -49,6 +53,9 @@ export const systems = {
     diameter: new Unit('in', 12 / metresPerFoot),
     length: new Unit('ft', 1 / metresPerFoot),
     conductivity: new Unit('Btu/(h·ft·°F)', conductivity),
+    density: new Unit('lbm/ft³', metresPerFoot ** 3 / kgPerPound),
+    dynamicViscosity: new Unit('lbm/(ft·h)', 3600 * metresPerFoot / kgPerPound),
+    specificHeat: new Unit('Btu/(lbm·°F)', kgPerPound / (1.8 * joulesPerBtu)),
     resistance: new Unit('h·ft·°F/Btu', 1 / conductivity),
     // As in PipeDiagrams.ipynb, use a standard water column for every fluid.
     pressure: new Unit('ft H₂O', 1 / (9.80665 * metresPerFoot)),
