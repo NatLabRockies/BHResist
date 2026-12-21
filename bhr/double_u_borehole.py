@@ -374,8 +374,10 @@ class DoubleUTube(UTube):
         and give C&J Eq. 46 at the total flow, the first term. The differences carry
         no net heat to the wall. They describe heat passing between the U-tubes along
         the series path and give the second term. The result equals a direct solution
-        of the four-leg network and pygfunction's ``MultipleUTube(config="series")``
-        with multipole order 1.
+        of the four-leg network. It agrees with pygfunction's
+        ``MultipleUTube(config="series")`` with multipole order 1 within about 1e-5
+        (relative), the difference between the explicit Claesson and Javed
+        resistances and pygfunction's numerical ones.
 
         :param m_dot: total borehole mass flow rate, kg/s
         :param temp: temperature, Celsius

@@ -233,9 +233,18 @@ The effective resistance comes from the thermal network of Claesson and Javed
 (2019), Equations 25-26, solved along the depth for the series flow path. It
 reduces to a closed form in ``R_b``, ``R_a^a`` and ``R_a^d``, documented in
 :meth:`bhr.double_u_borehole.DoubleUTube.calc_effective_bh_resistance_ubwt`.
-With the same fluid-to-pipe resistance it agrees with pygfunction 2.3.1
-(multipole order 1) to within 0.001%, and with multipole order 2 to within
-0.5% in the cases checked.
+It was checked against pygfunction 2.3.1 with the same fluid-to-pipe
+resistance, for GHEDesigner's demonstration borehole (42.16 mm pipes,
+18.56 mm between opposite pipe walls, borehole radius 70 and 90 mm, grout
+conductivity 1 W/(m·K), soil 2 W/(m·K)) with water, propylene glycol and
+lengths from 60 to 200 m. It agrees with multipole order 1 to within 0.001%
+and with multipole order 2 to within 0.5%.
+
+Like the parallel model, which is also first order, it moves away from
+multipole order 2 as the grout conductivity rises. In a scan of pipe sizes,
+borehole radii, shank spacings and soil conductivities at one water flow, it
+fell below order 2 by up to about 0.3% at a grout conductivity of
+2.5 W/(m·K) and about 1% at 4 W/(m·K).
 
 Coaxial
 -------
