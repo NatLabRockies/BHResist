@@ -6,7 +6,7 @@ from scp.base_fluid import BaseFluid
 from bhr.enums import DoubleUFlowConfiguration, DoubleUPipeInletArrangement
 from bhr.geometry import validate_shank_space
 from bhr.u_tube import UTube
-from bhr.utilities import coth
+from bhr.utilities import coth, validate_flow_rate
 
 
 class DoubleUTube(UTube):
@@ -177,8 +177,10 @@ class DoubleUTube(UTube):
         :param temp: temperature, Celsius
 
         :return: pressure loss, Pa
+        :raises ValueError: if the mass flow rate is negative or nonfinite
         """
 
+        validate_flow_rate("m_dot", m_dot)
         pressure_loss = self.pressure_loss(self.u_tube_mass_flow(m_dot), temp)
         if self.flow_configuration == DoubleUFlowConfiguration.SERIES:
             return 2 * pressure_loss

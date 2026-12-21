@@ -42,6 +42,8 @@ def test_export_and_run_examples(tmp_path, capsys):
         if path.name == "double-u.json":
             assert "0.25 kg/s per U-tube" in text
             assert "diagonal inlets" in text
+            assert "Fluid convection, 4 legs in parallel" in text
+            assert "Pipe conduction, 4 legs in parallel" in text
         elif path.name == "single-u.json":
             assert "Direct coupling" in text
         else:
@@ -299,6 +301,10 @@ def test_series_report(arrangement, other, monkeypatch, capsys):
     text = capsys.readouterr().out
     assert text.startswith(f"Series double U-tube, {arrangement.lower()} inlets, uniform borehole wall temperature")
     assert "0.5 kg/s total, 0.5 kg/s per U-tube" in text
+    assert "legs in parallel" not in text
+    for label, key in (("Fluid convection", "convection"), ("Pipe conduction", "pipe_conduction")):
+        expected = data["per_leg"][key] / 4
+        assert f"{label}, 4-leg equivalent {expected:.8f}" in " ".join(text.split())
     assert f"Internal resistance, {other} inlets" in text
     assert f"{data['network']['other_arrangement_internal']:.8f}" in text
 

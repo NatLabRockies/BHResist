@@ -129,6 +129,11 @@ Series U-tubes require ``uniform_borehole_wall_temp``. For series,
    Hydraulics (straight sections only)
      Reynolds number per U-tube                       11977.52
    Total pressure loss (kPa)                         388.85457
+
+   Thermal resistance [m·K/W]
+
+     Fluid convection, 4-leg equivalent             0.00125672
+     Pipe conduction, 4-leg equivalent              0.01996108
    ...
    Effective borehole resistance (Rb*)              0.09005031
    ...
@@ -136,6 +141,10 @@ Series U-tubes require ``uniform_borehole_wall_temp``. For series,
      Internal resistance (Ra)                       0.42976924
      Internal resistance, diagonal inlets           0.30389565
      Flow resistance parameter (Rv)                 0.10058417
+
+The 4-leg equivalent is each leg's thermal resistance divided by four.
+This describes the contribution to local borehole resistance. The full
+fluid flow still passes through all four legs in sequence.
 
 Coaxial
 ~~~~~~~

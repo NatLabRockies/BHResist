@@ -288,22 +288,39 @@ def test_borehole_series_from_dict():
     assert from_dict.calc_bh_resist(0.4, 10) == series_borehole("DIAGONAL").calc_bh_resist(0.4, 10)
 
 
-def test_borehole_pressure_loss_for_every_type():
+def _pressure_loss_models():
     single = Borehole()
     single.init_single_u_borehole(0.14, 0.042, 11, 100, 0.03, 0.4, 1.2, 2.5, "water")
-    assert single.calc_pressure_loss(0.5, 20) == single._bh.pressure_loss(0.5, 20)
-
     parallel = Borehole()
     parallel.init_double_u_borehole(0.14, 0.032, 11, 100, 0.03, 0.4, "ADJACENT", 1.2, 2.5, "water")
-    assert parallel.calc_pressure_loss(0.5, 20) == parallel._bh.pressure_loss(0.25, 20)
-
     coaxial = Borehole()
     coaxial.init_coaxial_borehole(0.127, 0.114, 17, 0.4, 0.06, 11, 0.4, 200, 1.6, 2.0, "water")
+    return single, parallel, series_borehole(), coaxial
+
+
+@pytest.mark.parametrize("flow", [-0.1, float("-inf"), float("inf"), float("nan")])
+def test_borehole_pressure_loss_rejects_invalid_flow(flow):
+    for bh in _pressure_loss_models():
+        with pytest.raises(ValueError, match="finite and nonnegative"):
+            bh.calc_pressure_loss(flow, 20)
+        if isinstance(bh._bh, DoubleUTube):
+            with pytest.raises(ValueError, match="finite and nonnegative"):
+                bh._bh.calc_borehole_pressure_loss(flow, 20)
+
+
+def test_borehole_pressure_loss_for_every_type():
+    single, parallel, series, coaxial = _pressure_loss_models()
+    assert single.calc_pressure_loss(0.5, 20) == single._bh.pressure_loss(0.5, 20)
+    assert parallel.calc_pressure_loss(0.5, 20) == parallel._bh.pressure_loss(0.25, 20)
+    assert series.calc_pressure_loss(0.5, 20) == 2 * series._bh.pressure_loss(0.5, 20)
+
     expected = coaxial._bh.inner_pipe.pressure_loss(0.5, 20) + coaxial._bh.pressure_loss_annulus(0.5, 20)
     assert coaxial.calc_pressure_loss(0.5, 20) == expected
     assert coaxial.calc_pressure_loss(0.5, 20) == pytest.approx(
         coaxial.calc_resistance_report(0.5, 20).hydraulics.pressure_loss_kpa * 1000
     )
+    for bh in (single, parallel, series, coaxial):
+        assert bh.calc_pressure_loss(0, 20) == 0
 
     with pytest.raises(NotImplementedError, match="None not implemented"):
         Borehole().calc_pressure_loss(0.5, 20)

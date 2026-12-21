@@ -18,7 +18,7 @@ from bhr.report import (
     UTubeHydraulics,
 )
 from bhr.single_u_borehole import SingleUBorehole
-from bhr.utilities import set_boundary_condition_enum
+from bhr.utilities import set_boundary_condition_enum, validate_flow_rate
 
 AnyBHType = Coaxial | DoubleUTube | SingleUBorehole | None
 
@@ -70,9 +70,8 @@ class Borehole:
                       user-defined fluid created by scp.get_fluid.
         """
 
-        self._bh_type = BoreholeType.SINGLE_U_TUBE
-        self._boundary_condition = set_boundary_condition_enum(boundary_condition)
-        self._bh = SingleUBorehole(
+        boundary = set_boundary_condition_enum(boundary_condition)
+        model = SingleUBorehole(
             borehole_diameter,
             pipe_outer_diameter,
             pipe_dimension_ratio,
@@ -85,6 +84,9 @@ class Borehole:
             fluid_concentration,
             fluid=fluid,
         )
+        self._bh_type = BoreholeType.SINGLE_U_TUBE
+        self._boundary_condition = boundary
+        self._bh = model
 
     def init_double_u_borehole(
         self,
@@ -199,9 +201,8 @@ class Borehole:
                       user-defined fluid created by scp.get_fluid.
         """
 
-        self._bh_type = BoreholeType.COAXIAL
-        self._boundary_condition = set_boundary_condition_enum(boundary_condition)
-        self._bh = Coaxial(
+        boundary = set_boundary_condition_enum(boundary_condition)
+        model = Coaxial(
             borehole_diameter,
             outer_pipe_outer_diameter,
             outer_pipe_dimension_ratio,
@@ -216,30 +217,24 @@ class Borehole:
             fluid_concentration,
             fluid=fluid,
         )
+        self._bh_type = BoreholeType.COAXIAL
+        self._boundary_condition = boundary
+        self._bh = model
 
     def init_from_dict(self, inputs: dict):
         """
-        Constructs a borehole from a set of dictionary inputs.
+        Constructs a borehole from dictionary inputs, preserving the current model on failure.
 
         :param inputs: dict of input data.
         """
 
         bh_type_str = inputs["borehole_type"].upper()
-        if bh_type_str == BoreholeType.SINGLE_U_TUBE.name:
-            self._bh_type = BoreholeType.SINGLE_U_TUBE
-        elif bh_type_str == BoreholeType.DOUBLE_U_TUBE.name:
-            self._bh_type = BoreholeType.DOUBLE_U_TUBE
-        elif bh_type_str == BoreholeType.COAXIAL.name:
-            self._bh_type = BoreholeType.COAXIAL
-        else:
+        if bh_type_str not in BoreholeType.__members__:
             raise LookupError(f'borehole_type "{bh_type_str}" not supported')
+        bh_type = BoreholeType[bh_type_str]
 
         bc_str = inputs.get("boundary_condition", BoundaryCondition.UNIFORM_HEAT_FLUX.name).upper()
-        if bc_str == BoundaryCondition.UNIFORM_HEAT_FLUX.name:
-            self._boundary_condition = BoundaryCondition.UNIFORM_HEAT_FLUX
-        elif bc_str == BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP.name:
-            self._boundary_condition = BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP
-        else:
+        if bc_str not in BoundaryCondition.__members__:
             raise LookupError(f'boundary_condition "{bc_str}" not supported')
 
         bh_diameter = inputs["borehole_diameter"]
@@ -250,7 +245,7 @@ class Borehole:
         fluid_type = inputs.get("fluid_type")
         fluid_concentration = inputs.get("fluid_concentration", 0)
 
-        if self._bh_type == BoreholeType.SINGLE_U_TUBE:
+        if bh_type == BoreholeType.SINGLE_U_TUBE:
             pipe_outer_dia_single = inputs["single_u_tube"]["pipe_outer_diameter"]
             dimension_ratio_single = inputs["single_u_tube"]["pipe_dimension_ratio"]
             shank_space_single = inputs["single_u_tube"]["shank_space"]
@@ -271,7 +266,7 @@ class Borehole:
                 fluid=fluid,
             )
 
-        elif self._bh_type == BoreholeType.DOUBLE_U_TUBE:
+        elif bh_type == BoreholeType.DOUBLE_U_TUBE:
             pipe_outer_dia_double = inputs["double_u_tube"]["pipe_outer_diameter"]
             dimension_ratio_double = inputs["double_u_tube"]["pipe_dimension_ratio"]
             shank_space_double = inputs["double_u_tube"]["shank_space"]
@@ -296,7 +291,7 @@ class Borehole:
                 flow_configuration=flow_configuration,
             )
 
-        elif self._bh_type == BoreholeType.COAXIAL:
+        else:  # BoreholeType.COAXIAL
             pipe_outer_dia_coax = inputs["coaxial"]["outer_pipe_outer_diameter"]
             outer_pipe_dimension_ratio = inputs["coaxial"]["outer_pipe_dimension_ratio"]
             pipe_conductivity_coax = inputs["coaxial"]["outer_pipe_conductivity"]
@@ -320,9 +315,6 @@ class Borehole:
                 bc_str,
                 fluid=fluid,
             )
-
-        else:
-            raise NotImplementedError(f'bh_type "{self._bh_type.name}" not implemented')
 
     def set_fluid(self, fluid: BaseFluid) -> None:
         """
@@ -534,8 +526,10 @@ class Borehole:
         :param mass_flow_rate: total borehole mass flow rate, kg/s
         :param temperature: average fluid temperature, Celsius
         :return: pressure loss, Pa
+        :raises ValueError: if the mass flow rate is negative or nonfinite
         """
 
+        validate_flow_rate("mass_flow_rate", mass_flow_rate)
         match self._bh_type:
             case BoreholeType.SINGLE_U_TUBE:
                 return cast(SingleUBorehole, self._bh).pressure_loss(mass_flow_rate, temperature)

@@ -30,8 +30,9 @@ def _text_report(config: dict, report: ResistanceReport) -> str:
     kind = config["borehole_type"]
     title = {"single_u_tube": "Single U-tube", "double_u_tube": "Parallel double U-tube", "coaxial": "Coaxial"}[kind]
     flow = f"{report.mass_flow_rate_kg_s:g} kg/s total"
+    series = isinstance(report.network, SeriesDoubleUNetwork)
     if kind == "double_u_tube":
-        if config[kind].get("flow_configuration") == "SERIES":
+        if series:
             title = "Series double U-tube"
         title += f", {config[kind]['pipe_inlet_arrangement'].lower()} inlets"
         flow += f", {report.circuit_mass_flow_rate_kg_s:g} kg/s per U-tube"
@@ -67,8 +68,9 @@ def _text_report(config: dict, report: ResistanceReport) -> str:
     terms = report.contributions
     if report.per_leg:
         legs = 2 if kind == "single_u_tube" else 4
-        row(f"  Fluid convection, {legs} legs in parallel", terms.convection)
-        row(f"  Pipe conduction, {legs} legs in parallel", terms.pipe_conduction)
+        basis = "4-leg equivalent" if series else f"{legs} legs in parallel"
+        row(f"  Fluid convection, {basis}", terms.convection)
+        row(f"  Pipe conduction, {basis}", terms.pipe_conduction)
     else:
         lines.append("Annulus to borehole wall")
         row("  Annulus outer surface convection", terms.convection)
