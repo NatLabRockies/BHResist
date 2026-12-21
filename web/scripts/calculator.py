@@ -37,6 +37,9 @@ def calculate(
             _check_concentration(fluid_type, concentration)
         else:
             config = load_config(source)
+            if config.get("double_u_tube", {}).get("flow_configuration") == "SERIES":
+                # The form, drawing and explanations describe parallel U-tubes.
+                raise ValueError("The calculator models parallel double U-tubes. Use the bhresist command for series.")
             inputs = config.copy()
             fluid_type = inputs.pop("fluid_type")
             concentration = inputs.pop("fluid_concentration")
