@@ -7,15 +7,15 @@ BHResist Documentation
 =======================
 
 A pure Python library for calculating the effective thermal resistance of grouted
-single U-tube, parallel double U-tube, and coaxial borehole heat exchangers.
+single U-tube, double U-tube (parallel or series), and coaxial borehole heat exchangers.
 The single- and double-U-tube models use first-order closed-form multipole
 approximations. The coaxial model uses a one-dimensional resistance network.
 Uniform heat-flux and uniform borehole-wall-temperature boundary conditions are
-supported.
+supported; series double U-tubes support uniform borehole wall temperature only.
 
 The public calculation methods accept total borehole mass flow rate. For a
 parallel double U-tube, BHResist divides that flow equally between the two
-U-tubes. Thermal resistances are reported in K/(W/m), equivalently m-K/W.
+U-tubes. In a series double U-tube, every leg carries the total flow. Thermal resistances are reported in K/(W/m), equivalently m-K/W.
 
 BHResist is intended to be a lightweight library that can be imported into
 other Python applications without bulky dependencies.

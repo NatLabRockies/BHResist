@@ -271,3 +271,76 @@ def test_calculation_failure(monkeypatch, capsys, output_format):
     captured = capsys.readouterr()
     assert not captured.out
     assert "calculation failed" in captured.err
+
+
+def _series_config(arrangement="ADJACENT"):
+    config = json.loads((EXAMPLES / "double-u.json").read_text())
+    config["boundary_condition"] = "uniform_borehole_wall_temp"
+    config["double_u_tube"].update(pipe_inlet_arrangement=arrangement, flow_configuration="series")
+    return config
+
+
+@pytest.mark.parametrize(("arrangement", "other"), [("ADJACENT", "diagonal"), ("DIAGONAL", "adjacent")])
+def test_series_report(arrangement, other, monkeypatch, capsys):
+    config = _series_config(arrangement)
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(config)))
+    assert main(["report", "-", *POINT, "--format", "json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["configuration"]["double_u_tube"]["flow_configuration"] == "SERIES"
+    assert data["circuit_mass_flow_rate_kg_s"] == 0.5
+    bh = Borehole()
+    bh.init_from_dict(config)
+    assert data["totals"]["effective"] == bh.calc_bh_resist(0.5, 20)
+    assert data["hydraulics"]["pressure_loss_kpa"] == bh.calc_pressure_loss(0.5, 20) / 1000
+    assert data["network"]["other_arrangement_internal"] > 0
+
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(config)))
+    assert main(["report", "-", *POINT]) == 0
+    text = capsys.readouterr().out
+    assert text.startswith(f"Series double U-tube, {arrangement.lower()} inlets, uniform borehole wall temperature")
+    assert "0.5 kg/s total, 0.5 kg/s per U-tube" in text
+    assert f"Internal resistance, {other} inlets" in text
+    assert f"{data['network']['other_arrangement_internal']:.8f}" in text
+
+
+def test_explicit_parallel_matches_default(monkeypatch, capsys):
+    config = json.loads((EXAMPLES / "double-u.json").read_text())
+    assert main(["report", str(EXAMPLES / "double-u.json"), *POINT, "--format", "json"]) == 0
+    default = json.loads(capsys.readouterr().out)
+    config["double_u_tube"]["flow_configuration"] = "parallel"
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(config)))
+    assert main(["report", "-", *POINT, "--format", "json"]) == 0
+    explicit = json.loads(capsys.readouterr().out)
+    assert explicit.pop("configuration")["double_u_tube"].pop("flow_configuration") == "PARALLEL"
+    default.pop("configuration")
+    assert explicit == default
+    assert "other_arrangement_internal" not in explicit["network"]
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        ({"double_u_tube.flow_configuration": "cascade"}, "flow_configuration must be PARALLEL or SERIES"),
+        ({"boundary_condition": "uniform_heat_flux"}, "require boundary_condition uniform_borehole_wall_temp"),
+        ({"double_u_tube.flow_rate": 1}, "Unknown field: double_u_tube.flow_rate"),
+    ],
+)
+def test_invalid_series_config(change, message, monkeypatch, capsys):
+    config = _series_config()
+    for field, value in change.items():
+        parent, _, key = field.rpartition(".")
+        (config[parent] if parent else config)[key] = value
+    monkeypatch.setattr(sys, "stdin", StringIO(json.dumps(config)))
+    with pytest.raises(SystemExit) as error:
+        main(["report", "-", *POINT])
+    assert error.value.code == 2
+    captured = capsys.readouterr()
+    assert not captured.out
+    assert message in captured.err
+
+
+def test_flow_configuration_only_for_double_u():
+    config = json.loads((EXAMPLES / "single-u.json").read_text())
+    config["single_u_tube"]["flow_configuration"] = "SERIES"
+    with pytest.raises(ValueError, match=re.escape("Unknown field: single_u_tube.flow_configuration")):
+        load_config(json.dumps(config))

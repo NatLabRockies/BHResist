@@ -15,7 +15,8 @@ For both U-tube configurations, ``shank_space`` is the radial distance from
 the borehole center to a pipe center. For a symmetric single U-tube, it is half
 the center-to-center distance between the two pipe legs. For a parallel double
 U-tube, the public mass-flow argument is the combined flow through both
-U-tubes; BHResist assigns half to each U-tube.
+U-tubes; BHResist assigns half to each U-tube. In a series double U-tube, every
+leg carries the total flow.
 
 Resistance breakdown
 --------------------
@@ -164,6 +165,71 @@ total, each U-tube carries 10 L/min.
 .. image:: images/double-u_diagonal.webp
    :width: 600
    :alt: Cross-section of a double U-tube with diagonal inlet pipes
+
+Series double U-tube
+--------------------
+
+Pass ``flow_configuration="SERIES"`` to connect the two U-tubes in series. The
+total flow then passes through the four legs in sequence: down leg A, U-bend,
+up leg B, crossover at the top, down leg C, U-bend, up leg D. Series U-tubes
+require ``boundary_condition="UNIFORM_BOREHOLE_WALL_TEMP"``; the uniform heat
+flux formulation raises ``NotImplementedError``.
+
+::
+
+    from bhr.borehole import Borehole
+
+    series_bhr = Borehole()
+    series_bhr.init_double_u_borehole(
+        borehole_diameter=0.127,
+        pipe_outer_diameter=0.032,
+        pipe_dimension_ratio=11,
+        length=200,
+        shank_space=0.032,
+        pipe_conductivity=0.4,
+        pipe_inlet_arrangement="ADJACENT",
+        grout_conductivity=1.6,
+        soil_conductivity=2.0,
+        fluid_type="propylene_glycol",
+        fluid_concentration=0.2,
+        boundary_condition="UNIFORM_BOREHOLE_WALL_TEMP",
+        flow_configuration="SERIES",
+    )
+
+    mass_flow_rate = 0.5  # kg/s through every leg
+    temperature = 20.0  # Celsius
+    print(f"{series_bhr.calc_bh_resist(mass_flow_rate, temperature):0.5f}")  # 0.09005
+    print(f"{series_bhr.calc_pressure_loss(mass_flow_rate, temperature):0.0f} Pa")  # 388855 Pa
+
+The leg layout changes the result, so ``pipe_inlet_arrangement`` gives the
+positions of the two down legs, A and C. Seen from above:
+
+.. code-block:: text
+
+   ADJACENT                         DIAGONAL
+
+          D (up)                           D (up)
+   A (down)    B (up)               A (down)    C (down)
+          C (down)                         B (up)
+
+With ``"ADJACENT"``, each U-tube joins diagonally opposite legs and the
+crossover joins adjacent legs B and C. This is the leg order of pygfunction's
+``MultipleUTube(config="series")`` with GHEDesigner's pipe positions. With
+``"DIAGONAL"``, each U-tube joins adjacent legs. A third layout, with the
+crossover between diagonally opposite legs, is not modeled.
+
+Every leg carries the total flow, so ``calc_fluid_resist`` and
+``calc_fluid_pipe_resist`` evaluate one leg at the total flow, and Reynolds
+numbers use the total flow. ``calc_pressure_loss`` returns twice the
+straight-pipe loss of one U-tube at that flow.
+
+The effective resistance comes from the thermal network of Claesson and Javed
+(2019), Equations 25-26, solved along the depth for the series flow path. It
+reduces to a closed form in ``R_b``, ``R_a^a`` and ``R_a^d``, documented in
+:meth:`bhr.double_u_borehole.DoubleUTube.calc_effective_bh_resistance_ubwt`.
+With the same fluid-to-pipe resistance it agrees with pygfunction 2.3.1
+(multipole order 1) to within 0.001%, and with multipole order 2 to within
+0.5% in the cases checked.
 
 Coaxial
 -------

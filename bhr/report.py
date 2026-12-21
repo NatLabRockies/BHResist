@@ -5,7 +5,7 @@ from dataclasses import asdict, dataclass
 
 @dataclass(frozen=True)
 class UTubeHydraulics:
-    """One U-tube circuit, including both straight legs."""
+    """Reynolds number in one U-tube and pressure loss across the borehole, straight legs only."""
 
     reynolds_number: float
     pressure_loss_kpa: float
@@ -51,6 +51,13 @@ class Network:
 class SingleUNetwork(Network):
     direct_coupling: float | None
     leg_to_wall: float
+
+
+@dataclass(frozen=True)
+class SeriesDoubleUNetwork(Network):
+    """Series U-tubes also exchange heat through the internal resistance of the other inlet arrangement."""
+
+    other_arrangement_internal: float
 
 
 @dataclass(frozen=True)

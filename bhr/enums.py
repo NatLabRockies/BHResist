@@ -15,3 +15,8 @@ class BoreholeType(Enum):
 class DoubleUPipeInletArrangement(Enum):
     ADJACENT = auto()
     DIAGONAL = auto()
+
+
+class DoubleUFlowConfiguration(Enum):
+    PARALLEL = auto()
+    SERIES = auto()
