@@ -199,6 +199,13 @@ small { font-weight: 450; color: var(--muted); margin-left: 2px; }
 .tabs button[aria-pressed=true] { color: var(--teal); border-color: currentColor; }
 .panel { padding: 20px var(--pad) 12px; }
 .panel p { margin: 0 0 10px; }
+.hydraulics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 316px), 1fr));
+  gap: 16px 32px;
+}
+.hydraulics dl div { padding: 12px 0; }
+.hydraulics dd { font-size: 1rem; }
 .stack { display: flex; gap: 3px; height: 16px; border-radius: 5px; margin: 18px 0 12px; overflow: hidden; }
 .stack span { border-radius: 2px; }
 table { border-collapse: collapse; width: 100%; text-align: right; font-size: .97rem; }

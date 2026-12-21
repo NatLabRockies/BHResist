@@ -23,6 +23,15 @@ export const pipeSizes = [
 
 export type Kind = keyof typeof examples;
 export type Config = typeof single | typeof double | typeof coaxial;
+export interface FluidProperties {
+  density: number;
+  dynamicViscosity: number;
+  specificHeat: number;
+  conductivity: number;
+  prandtl: number;
+  freezePoint: number;
+}
+
 export interface Report {
   configuration: Config;
   temperature_c: number;
@@ -54,7 +63,7 @@ export const types: { key: Kind; label: string }[] = [
   { key: 'coaxial', label: 'Coaxial' },
 ];
 
-export const fluids = {
+export const fluids: Record<string, string> = {
   water: 'Water',
   propylene_glycol: 'Propylene glycol',
   ethylene_glycol: 'Ethylene glycol',

@@ -22,6 +22,7 @@ Open http://localhost:4200. Restart the development server after editing Python 
 - Edit the operating point, dimensions, conductivities or boundary condition. Shank spacing is the radial distance from the borehole center to a pipe center. Concentration is a percentage in both systems.
 - Select **Pipe size** or enter a custom outside diameter. Inch pipe sizes (IPS) are nominal. For example, 1" IPS sets an outside diameter of 1.315 in (33.401 mm). Metric sizes specify the actual outside diameter. Both lists are available in either unit system. Changing size preserves the dimension ratio. Sizes that conflict with the current geometry are disabled. For coaxial boreholes, choose the inner and outer pipes independently.
 - Use the flow selector to enter total borehole flow. Changing unit systems preserves the choice of mass or volumetric flow. With volumetric flow selected, changing temperature, fluid or concentration updates the mass flow using the new fluid density. Parallel double U-tubes split the total flow equally. **Hydraulics** shows both flow rates.
+- **Hydraulics** also shows density, dynamic viscosity, specific heat capacity, thermal conductivity and Prandtl number at the selected temperature. The freeze point depends on the fluid and its concentration. All six values come from SecondaryCoolantProps.
 - Use **Input JSON** to paste, open or save a [CLI configuration](../docs/cli.rst). JSON always uses SI, including meters for lengths and a fraction for concentration. Temperature and flow stay in the form.
 - **Export report** saves the full CLI-compatible JSON report, including the configuration and operating point. To reuse a report as input, copy just its `configuration` object.
 
@@ -41,16 +42,21 @@ Use the up/down buttons or the keyboard arrow keys to adjust a value. Hover over
 
 ## Display units
 
-| Quantity                    | SI display | IP display    |
-| --------------------------- | ---------- | ------------- |
-| Temperature                 | °C         | °F            |
-| Diameter and shank spacing  | mm         | in            |
-| Borehole length             | m          | ft            |
-| Thermal conductivity        | W/(m·K)    | Btu/(h·ft·°F) |
-| Thermal resistance          | m·K/W      | h·ft·°F/Btu   |
-| Mass flow                   | kg/s       | lbm/s         |
-| Volumetric flow             | L/min      | US gpm        |
-| Straight-pipe pressure loss | kPa        | ft H₂O        |
+| Quantity                    | SI display    | IP display    |
+| --------------------------- | ------------- | ------------- |
+| Temperature                 | °C            | °F            |
+| Diameter and shank spacing  | mm            | in            |
+| Borehole length             | m             | ft            |
+| Thermal conductivity        | W/(m·K)       | Btu/(h·ft·°F) |
+| Density                     | kg/m³         | lbm/ft³       |
+| Dynamic viscosity           | mPa·s         | lbm/(ft·h)    |
+| Specific heat capacity      | J/(kg·K)      | Btu/(lbm·°F)  |
+| Prandtl number              | Dimensionless | Dimensionless |
+| Freeze point                | °C            | °F            |
+| Thermal resistance          | m·K/W         | h·ft·°F/Btu   |
+| Mass flow                   | kg/s          | lbm/s         |
+| Volumetric flow             | L/min         | US gpm        |
+| Straight-pipe pressure loss | kPa           | ft H₂O        |
 
 The SI flow selector also accepts L/s, m³/s and US gpm. Pressure loss in feet of water uses a reference water density of 1000 kg/m³ and standard gravity, consistent with the [pipe diagrams](../notebooks/PipeDiagrams.ipynb).
 

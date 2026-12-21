@@ -66,7 +66,12 @@ for (const [name, file] of [['Single U-tube', 'single-u'], ['Double U-tube', 'do
     await expect(page.locator('tbody')).toContainText((expected.contributions.grout * 1.73073466637).toFixed(6));
     await button('Hydraulics').click();
     await expect(page.locator('.panel')).toContainText('US gpm');
-    await expect(page.locator('.panel dd').last()).toHaveText(pressure);
+    await expect(page.locator('.panel dl div').filter({hasText: 'Total pressure loss'}).locator('dd')).toHaveText(pressure);
+    const properties = page.getByRole('region', {name: 'Fluid properties'});
+    await expect(properties.locator('p')).toHaveText('Propylene glycol (20%) at 68 °F');
+    await expect(properties.locator('dd')).toHaveText([
+      '63.35 lbm/ft³', '4.9109 lbm/(ft·h)', '0.9498 Btu/(lbm·°F)', '0.2844 Btu/(h·ft·°F)', '16.402', '19.09 °F',
+    ]);
     if (name === 'Coaxial') {
       await expect(page.locator('.panel')).toContainText(
         (expected.hydraulics.inner_pipe_pressure_loss_kpa / 2.98906692).toFixed(5) + ' ft H₂O');
@@ -99,7 +104,12 @@ for (const [name, file] of [['Single U-tube', 'single-u'], ['Double U-tube', 'do
 
     await button('Hydraulics').click();
     await expect(page.locator('.panel dl div').filter({hasText: 'Reynolds number'}).locator('dd')).toHaveText(reynolds);
-    await expect(page.locator('.panel dd').last()).toHaveText(pressure);
+    await expect(page.locator('.panel dl div').filter({hasText: 'Total pressure loss'}).locator('dd')).toHaveText(pressure);
+    const properties = page.getByRole('region', {name: 'Fluid properties'});
+    await expect(properties.locator('p')).toHaveText('Propylene glycol (20%) at 20 °C');
+    await expect(properties.locator('dd')).toHaveText([
+      '1,014.78 kg/m³', '2.0301 mPa·s', '3,976.77 J/(kg·K)', '0.4922 W/(m·K)', '16.402', '-7.17 °C',
+    ]);
     await button('Model details').click();
     const symbol = (label: string) => page.locator('.panel dt button').filter({hasText: label}).locator('.symbol');
     await expect(symbol('flow parameter').locator('sub')).toHaveText('v');
@@ -260,6 +270,32 @@ test('single U-tube shows infinite direct resistance when Ra equals 4Rb', async 
   await page.getByRole('button', {name: 'IP', exact: true}).click();
   await expect(coupling).toHaveText('∞');
   expect((await exportedReport(page)).network.direct_coupling).toBeNull();
+});
+
+test('fluid properties follow temperature, concentration and fluid changes', async ({page}) => {
+  await page.setViewportSize({width: 375, height: 812});
+  await page.getByRole('button', {name: 'Hydraulics'}).click();
+  const properties = page.getByRole('region', {name: 'Fluid properties'});
+  await expect(properties.locator('dt')).toHaveText([
+    'Density', 'Dynamic viscosity', 'Specific heat capacity', 'Thermal conductivity', 'Prandtl number', 'Freeze point',
+  ]);
+  await page.getByRole('spinbutton', {name: 'Temperature'}).fill('5');
+  await expect(properties.locator('dd').first()).toHaveText('1,019.09 kg/m³');
+  await expect(properties.locator('dd').last()).toHaveText('-7.17 °C');
+  await page.getByRole('spinbutton', {name: 'Concentration'}).fill('25');
+  await expect(properties.locator('p')).toHaveText('Propylene glycol (25%) at 5 °C');
+  await expect(properties.locator('dd')).toHaveText([
+    '1,024.48 kg/m³', '4.3929 mPa·s', '3,884.19 J/(kg·K)', '0.4541 W/(m·K)', '37.571', '-9.79 °C',
+  ]);
+  await page.getByRole('combobox', {name: 'Fluid', exact: true}).selectOption('water');
+  await expect(properties.locator('p')).toHaveText('Water at 5 °C');
+  await expect(properties.locator('dd')).toHaveText([
+    '999.96 kg/m³', '1.5183 mPa·s', '4,202.72 J/(kg·K)', '0.5704 W/(m·K)', '11.186', '0.00 °C',
+  ]);
+  await page.getByRole('button', {name: 'IP', exact: true}).click();
+  await expect(properties.locator('p')).toHaveText('Water at 41 °F');
+  await expect(properties.locator('dd').last()).toHaveText('32.00 °F');
+  expect(await properties.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 test('IP edits convert to SI and preserve the volumetric operating point', async ({page}) => {
