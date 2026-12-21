@@ -47,7 +47,8 @@ Both flags are required. Supply the mean fluid temperature in °C with
 ``--temperature`` and the total borehole mass flow in kg/s with
 ``--mass-flow-rate``. Use a positive flow and a temperature within the selected
 fluid's property range. For parallel double U-tubes, BHResist assigns half
-the flow to each circuit. Both passages of a coaxial borehole carry the full flow.
+the flow to each circuit; in series, each U-tube carries the full flow. Both
+passages of a coaxial borehole carry the full flow.
 
 Use ``--format json`` for full precision. Pass ``-`` as the configuration path
 to read from standard input. For example, in a POSIX shell run
@@ -63,7 +64,8 @@ The report gives dimensionless Reynolds numbers and frictional pressure loss
 in kilopascals for the full borehole flow path. It excludes bends, fittings and
 headers. A U-tube includes both straight legs. For identical U-tubes in
 parallel, the pressure drop across the borehole equals the drop across one
-circuit at half the total flow.
+circuit at half the total flow. U-tubes in series each carry the total flow,
+and their pressure drops add.
 
 For a coaxial borehole, the inner pipe and annulus each span the active length.
 Their pressure losses add. The reported annular Reynolds number uses the
@@ -101,8 +103,8 @@ half the distance between the two leg centres.
 .. literalinclude:: ../bhr/examples/single-u.json
    :language: json
 
-Parallel double U-tube
-~~~~~~~~~~~~~~~~~~~~~~
+Double U-tube
+~~~~~~~~~~~~~
 
 Use the radial shank space for each pipe. Set ``pipe_inlet_arrangement`` to
 ``DIAGONAL`` or ``ADJACENT``.
@@ -110,6 +112,39 @@ Use the radial shank space for each pipe. Set ``pipe_inlet_arrangement`` to
 
 .. literalinclude:: ../bhr/examples/double-u.json
    :language: json
+
+The U-tubes are in parallel unless ``double_u_tube`` includes the optional
+``flow_configuration`` field set to ``SERIES`` (``PARALLEL`` is the default).
+Series U-tubes require ``uniform_borehole_wall_temp``. For series,
+``pipe_inlet_arrangement`` gives the positions of the two downward legs;
+:doc:`prog_usage` shows both layouts. With ``flow_configuration`` set to
+``SERIES``, ``pipe_inlet_arrangement`` set to ``ADJACENT`` and
+``uniform_borehole_wall_temp``, the example above gives
+
+.. code-block:: text
+
+   Series double U-tube, adjacent inlets, uniform borehole wall temperature
+   20 °C, 20% propylene glycol, 0.5 kg/s total, 0.5 kg/s per U-tube
+
+   Hydraulics (straight sections only)
+     Reynolds number per U-tube                       11977.52
+   Total pressure loss (kPa)                         388.85457
+
+   Thermal resistance [m·K/W]
+
+     Fluid convection, 4-leg equivalent             0.00125672
+     Pipe conduction, 4-leg equivalent              0.01996108
+   ...
+   Effective borehole resistance (Rb*)              0.09005031
+   ...
+   Other model quantities
+     Internal resistance (Ra)                       0.42976924
+     Internal resistance, diagonal inlets           0.30389565
+     Flow resistance parameter (Rv)                 0.10058417
+
+The 4-leg equivalent is each leg's thermal resistance divided by four.
+This describes the contribution to local borehole resistance. The full
+fluid flow still passes through all four legs in sequence.
 
 Coaxial
 ~~~~~~~
@@ -145,6 +180,9 @@ Schema version 1 includes ``schema_version``, the resolved ``configuration``,
     and specific heat. Single U-tubes also include ``leg_to_wall`` (2 Rb)
     and ``direct_coupling`` (R12). This network branch can be negative.
     If 4 Rb equals Ra, R12 is undefined and reported as ``null`` with a warning.
+    Series double U-tubes evaluate Ra and Rv at the total flow and also include
+    ``other_arrangement_internal``, Ra for the other inlet arrangement, which
+    sets the heat passing between the two U-tubes.
 
 ``per_leg`` (U-tubes)
     ``convection`` and ``pipe_conduction`` sum to ``fluid_pipe`` (Rp).

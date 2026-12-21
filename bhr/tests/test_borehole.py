@@ -63,21 +63,43 @@ class TestBorehole(unittest.TestCase):
         with self.assertRaisesRegex(LookupError, 'boundary_condition "UNSUPPORTED" not supported'):
             Borehole().init_from_dict(inputs)
 
-    def test_init_from_dict_rejects_unimplemented_internal_type(self):
+    def test_failed_reinitialization_preserves_borehole(self):
         bh = Borehole()
+        bh.init_single_u_borehole(
+            0.127, 0.032, 11, 200, 0.032, 0.4, 1.6, 2.0, "water", boundary_condition="uniform_borehole_wall_temp"
+        )
+        original = bh._bh
+        report = bh.calc_resistance_report(0.5, 20)
+        pressure_loss = bh.calc_pressure_loss(0.5, 20)
 
-        class UnsupportedType:
-            name = "UNSUPPORTED"
-
-        class MutatingInputs(dict):
-            def __getitem__(self, key):
-                if key == "borehole_diameter":
-                    bh._bh_type = UnsupportedType()
-                return super().__getitem__(key)
-
-        inputs = MutatingInputs(self._minimal_dict_inputs())
-        with self.assertRaisesRegex(NotImplementedError, 'bh_type "UNSUPPORTED" not implemented'):
+        inputs = self._minimal_dict_inputs()
+        inputs["borehole_type"] = "double_u_tube"
+        inputs["double_u_tube"] = {
+            "pipe_outer_diameter": 0.032,
+            "pipe_dimension_ratio": 11,
+            "shank_space": 0.032,
+            "pipe_conductivity": 0.4,
+            "pipe_inlet_arrangement": "ADJACENT",
+            "flow_configuration": "SERIES",
+        }
+        with self.assertRaisesRegex(NotImplementedError, "UNIFORM_BOREHOLE_WALL_TEMP"):
             bh.init_from_dict(inputs)
+        self.assertIs(bh._bh, original)
+        self.assertEqual(bh.calc_resistance_report(0.5, 20), report)
+        self.assertEqual(bh.calc_pressure_loss(0.5, 20), pressure_loss)
+
+    def test_constructor_errors_preserve_existing_model(self):
+        bh = Borehole()
+        bh.init_double_u_borehole(0.14, 0.032, 11, 100, 0.03, 0.4, "ADJACENT", 1.2, 2.5, "water")
+        report = bh.calc_resistance_report(0.5, 20)
+        pressure_loss = bh.calc_pressure_loss(0.5, 20)
+        with self.assertRaisesRegex(ValueError, "fluid_type"):
+            bh.init_single_u_borehole(0.14, 0.032, 11, 100, 0.03, 0.4, 1.2, 2.5)
+        self.assertEqual(bh.calc_pressure_loss(0.5, 20), pressure_loss)
+        with self.assertRaisesRegex(ValueError, "open annulus"):
+            bh.init_coaxial_borehole(0.127, 0.114, 17, 0.4, 0.11, 11, 0.4, 200, 1.6, 2.0, "water")
+        self.assertEqual(bh.calc_pressure_loss(0.5, 20), pressure_loss)
+        self.assertEqual(bh.calc_resistance_report(0.5, 20), report)
 
     def test_calculation_methods_require_initialized_borehole(self):
         bh = Borehole()

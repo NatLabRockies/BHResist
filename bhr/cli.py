@@ -9,7 +9,7 @@ from pathlib import Path
 
 from bhr.borehole import Borehole, OperatingPointError
 from bhr.config import load_config
-from bhr.report import CoaxialHydraulics, ResistanceReport, SingleUNetwork
+from bhr.report import CoaxialHydraulics, ResistanceReport, SeriesDoubleUNetwork, SingleUNetwork
 
 
 def export_examples(directory: Path) -> list[Path]:
@@ -30,7 +30,10 @@ def _text_report(config: dict, report: ResistanceReport) -> str:
     kind = config["borehole_type"]
     title = {"single_u_tube": "Single U-tube", "double_u_tube": "Parallel double U-tube", "coaxial": "Coaxial"}[kind]
     flow = f"{report.mass_flow_rate_kg_s:g} kg/s total"
+    series = isinstance(report.network, SeriesDoubleUNetwork)
     if kind == "double_u_tube":
+        if series:
+            title = "Series double U-tube"
         title += f", {config[kind]['pipe_inlet_arrangement'].lower()} inlets"
         flow += f", {report.circuit_mass_flow_rate_kg_s:g} kg/s per U-tube"
     boundary = {
@@ -65,8 +68,9 @@ def _text_report(config: dict, report: ResistanceReport) -> str:
     terms = report.contributions
     if report.per_leg:
         legs = 2 if kind == "single_u_tube" else 4
-        row(f"  Fluid convection, {legs} legs in parallel", terms.convection)
-        row(f"  Pipe conduction, {legs} legs in parallel", terms.pipe_conduction)
+        basis = "4-leg equivalent" if series else f"{legs} legs in parallel"
+        row(f"  Fluid convection, {basis}", terms.convection)
+        row(f"  Pipe conduction, {basis}", terms.pipe_conduction)
     else:
         lines.append("Annulus to borehole wall")
         row("  Annulus outer surface convection", terms.convection)
@@ -84,6 +88,9 @@ def _text_report(config: dict, report: ResistanceReport) -> str:
         row("  Fluid to outer pipe wall (Rp)", report.per_leg.fluid_pipe)
         lines.extend(["", "Other model quantities"])
         row("  Internal resistance (Ra)", network.internal)
+    if isinstance(network, SeriesDoubleUNetwork):
+        other = "adjacent" if config[kind]["pipe_inlet_arrangement"] == "DIAGONAL" else "diagonal"
+        row(f"  Internal resistance, {other} inlets", network.other_arrangement_internal)
     if report.coaxial:
         coax = report.coaxial
         lines.extend(["", "Inner fluid to annulus"])

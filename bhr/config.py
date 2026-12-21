@@ -5,7 +5,7 @@ from math import isfinite
 
 from scp import available_fluids
 
-from bhr.enums import BoreholeType, BoundaryCondition, DoubleUPipeInletArrangement
+from bhr.enums import BoreholeType, BoundaryCondition, DoubleUFlowConfiguration, DoubleUPipeInletArrangement
 from bhr.geometry import validate_annulus, validate_shank_space
 from bhr.pipe import Pipe
 
@@ -22,10 +22,10 @@ def _unique_fields(pairs: list[tuple]) -> dict:
     return result
 
 
-def _check_fields(data: dict, expected: set[str], prefix: str = "") -> None:
+def _check_fields(data: dict, expected: set[str], prefix: str = "", optional: frozenset[str] = frozenset()) -> None:
     if not isinstance(data, dict):
         raise TypeError(f"{prefix.rstrip('.') or 'Configuration'} must be a JSON object")
-    for key in sorted(data.keys() - expected):
+    for key in sorted(data.keys() - expected - optional):
         raise ValueError(f"Unknown field: {prefix}{key}")
     for key in sorted(expected - data.keys()):
         raise ValueError(f"Missing field: {prefix}{key}")
@@ -59,13 +59,22 @@ def _check_geometry(kind: str, geometry: dict, diameter: float) -> None:
 
     double = kind == "double_u_tube"
     numeric = _PIPE | {"shank_space"}
-    _check_fields(geometry, numeric | {"pipe_inlet_arrangement"} if double else numeric, prefix)
+    if double:
+        _check_fields(geometry, numeric | {"pipe_inlet_arrangement"}, prefix, frozenset({"flow_configuration"}))
+    else:
+        _check_fields(geometry, numeric, prefix)
     _positive_fields(geometry, numeric, prefix)
     if double:
         arrangement = str(geometry["pipe_inlet_arrangement"]).upper()
         if arrangement not in DoubleUPipeInletArrangement.__members__:
             raise ValueError("pipe_inlet_arrangement must be ADJACENT or DIAGONAL")
         geometry["pipe_inlet_arrangement"] = arrangement
+        # Optional, so that configurations without it keep their exact form.
+        if "flow_configuration" in geometry:
+            flow = str(geometry["flow_configuration"]).upper()
+            if flow not in DoubleUFlowConfiguration.__members__:
+                raise ValueError("flow_configuration must be PARALLEL or SERIES")
+            geometry["flow_configuration"] = flow
 
     validate_shank_space(diameter, geometry["pipe_outer_diameter"], geometry["shank_space"], double=double)
 
@@ -103,4 +112,7 @@ def load_config(source: str) -> dict:
         raise ValueError("fluid_concentration must be 0 for water")
 
     _check_geometry(kind, config[kind], config["borehole_diameter"])
+    series = kind == "double_u_tube" and config[kind].get("flow_configuration") == "SERIES"
+    if series and boundary == "uniform_heat_flux":
+        raise ValueError("Series double U-tubes require boundary_condition uniform_borehole_wall_temp")
     return config

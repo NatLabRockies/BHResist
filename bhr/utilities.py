@@ -4,7 +4,7 @@ from bhr.enums import BoundaryCondition
 
 
 def validate_flow_rate(name: str, value: float) -> None:
-    """Check a mass or volumetric flow rate before calculating Reynolds number."""
+    """Check that a mass or volumetric flow rate is finite and nonnegative."""
     if not isfinite(value) or value < 0:
         raise ValueError(f"{name} must be finite and nonnegative")
 

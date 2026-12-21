@@ -8,6 +8,19 @@ from bhr.cli import _render
 from bhr.config import _number, load_config
 from bhr.fluid import resolve_fluid
 
+# The form, drawing and explanations describe parallel U-tubes.
+SERIES_MESSAGE = "The calculator models parallel double U-tubes. Use the bhresist command for series."
+
+
+def _is_series(source: str) -> bool:
+    """Spot a series configuration before load_config, whose boundary-condition check would hide SERIES_MESSAGE."""
+    try:
+        data = json.loads(source)
+    except (ValueError, RecursionError):
+        return False
+    tube = data.get("double_u_tube") if isinstance(data, dict) else None
+    return isinstance(tube, dict) and str(tube.get("flow_configuration")).upper() == "SERIES"
+
 
 def _check_concentration(fluid_type: str | None, concentration: object) -> None:
     """Apply the load_config rules, since SecondaryCoolantProps clamps out-of-range concentrations."""
@@ -36,7 +49,11 @@ def calculate(
             config = None
             _check_concentration(fluid_type, concentration)
         else:
+            if _is_series(source):
+                raise ValueError(SERIES_MESSAGE)
             config = load_config(source)
+            if config.get("double_u_tube", {}).get("flow_configuration") == "SERIES":
+                raise ValueError(SERIES_MESSAGE)
             inputs = config.copy()
             fluid_type = inputs.pop("fluid_type")
             concentration = inputs.pop("fluid_concentration")

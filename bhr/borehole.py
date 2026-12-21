@@ -5,19 +5,22 @@ from scp.base_fluid import BaseFluid
 
 from bhr.coaxial_borehole import Coaxial
 from bhr.double_u_borehole import DoubleUTube
-from bhr.enums import BoreholeType, BoundaryCondition
+from bhr.enums import BoreholeType, BoundaryCondition, DoubleUFlowConfiguration, DoubleUPipeInletArrangement
 from bhr.report import (
     CoaxialHydraulics,
+    CoaxialNetwork,
     Contributions,
     Network,
+    ParallelDoubleUNetwork,
     PerLeg,
     ResistanceReport,
+    SeriesDoubleUNetwork,
     SingleUNetwork,
     Totals,
     UTubeHydraulics,
 )
 from bhr.single_u_borehole import SingleUBorehole
-from bhr.utilities import set_boundary_condition_enum
+from bhr.utilities import set_boundary_condition_enum, validate_flow_rate
 
 AnyBHType = Coaxial | DoubleUTube | SingleUBorehole | None
 
@@ -69,9 +72,8 @@ class Borehole:
                       user-defined fluid created by scp.get_fluid.
         """
 
-        self._bh_type = BoreholeType.SINGLE_U_TUBE
-        self._boundary_condition = set_boundary_condition_enum(boundary_condition)
-        self._bh = SingleUBorehole(
+        boundary = set_boundary_condition_enum(boundary_condition)
+        model = SingleUBorehole(
             borehole_diameter,
             pipe_outer_diameter,
             pipe_dimension_ratio,
@@ -84,6 +86,9 @@ class Borehole:
             fluid_concentration,
             fluid=fluid,
         )
+        self._bh_type = BoreholeType.SINGLE_U_TUBE
+        self._boundary_condition = boundary
+        self._bh = model
 
     def init_double_u_borehole(
         self,
@@ -101,9 +106,16 @@ class Borehole:
         boundary_condition: str = "UNIFORM_HEAT_FLUX",
         *,
         fluid: BaseFluid | None = None,
+        flow_configuration: str = "PARALLEL",
     ) -> None:
         """
-        Constructs a grouted double U-tube borehole with U-tubes in parallel.
+        Constructs a grouted double U-tube borehole with U-tubes in parallel or in series.
+
+        Calculation methods take the total borehole flow. Parallel U-tubes each carry
+        half of it; in series, every leg carries all of it. For series U-tubes,
+        ``pipe_inlet_arrangement`` gives the positions of the two down legs, and
+        ``"ADJACENT"`` matches the series leg order of GHEDesigner and pygfunction.
+        See :class:`bhr.double_u_borehole.DoubleUTube` for both leg layouts.
 
         :param borehole_diameter: borehole diameter, in m.
         :param pipe_outer_diameter: outer diameter of the pipe, in m.
@@ -120,11 +132,12 @@ class Borehole:
         :param boundary_condition: borehole wall boundary condition. "UNIFORM_HEAT_FLUX" or "UNIFORM_BOREHOLE_WALL_TEMP"
         :param fluid: existing SecondaryCoolantProps fluid instance, including a
                       user-defined fluid created by scp.get_fluid.
+        :param flow_configuration: "PARALLEL" (default) or "SERIES".
+        :raises NotImplementedError: for series U-tubes with a uniform heat flux boundary condition.
         """
 
-        self._bh_type = BoreholeType.DOUBLE_U_TUBE
-        self._boundary_condition = set_boundary_condition_enum(boundary_condition)
-        self._bh = DoubleUTube(
+        boundary = set_boundary_condition_enum(boundary_condition)
+        model = DoubleUTube(
             borehole_diameter,
             pipe_outer_diameter,
             pipe_dimension_ratio,
@@ -137,7 +150,19 @@ class Borehole:
             fluid_type,
             fluid_concentration,
             fluid=fluid,
+            flow_configuration=flow_configuration,
         )
+        if (
+            model.flow_configuration == DoubleUFlowConfiguration.SERIES
+            and boundary == BoundaryCondition.UNIFORM_HEAT_FLUX
+        ):
+            raise NotImplementedError(
+                'Series double U-tubes support only boundary_condition="UNIFORM_BOREHOLE_WALL_TEMP".'
+            )
+
+        self._bh_type = BoreholeType.DOUBLE_U_TUBE
+        self._boundary_condition = boundary
+        self._bh = model
 
     def init_coaxial_borehole(
         self,
@@ -178,9 +203,8 @@ class Borehole:
                       user-defined fluid created by scp.get_fluid.
         """
 
-        self._bh_type = BoreholeType.COAXIAL
-        self._boundary_condition = set_boundary_condition_enum(boundary_condition)
-        self._bh = Coaxial(
+        boundary = set_boundary_condition_enum(boundary_condition)
+        model = Coaxial(
             borehole_diameter,
             outer_pipe_outer_diameter,
             outer_pipe_dimension_ratio,
@@ -195,30 +219,24 @@ class Borehole:
             fluid_concentration,
             fluid=fluid,
         )
+        self._bh_type = BoreholeType.COAXIAL
+        self._boundary_condition = boundary
+        self._bh = model
 
     def init_from_dict(self, inputs: dict):
         """
-        Constructs a borehole from a set of dictionary inputs.
+        Constructs a borehole from dictionary inputs, preserving the current model on failure.
 
         :param inputs: dict of input data.
         """
 
         bh_type_str = inputs["borehole_type"].upper()
-        if bh_type_str == BoreholeType.SINGLE_U_TUBE.name:
-            self._bh_type = BoreholeType.SINGLE_U_TUBE
-        elif bh_type_str == BoreholeType.DOUBLE_U_TUBE.name:
-            self._bh_type = BoreholeType.DOUBLE_U_TUBE
-        elif bh_type_str == BoreholeType.COAXIAL.name:
-            self._bh_type = BoreholeType.COAXIAL
-        else:
+        if bh_type_str not in BoreholeType.__members__:
             raise LookupError(f'borehole_type "{bh_type_str}" not supported')
+        bh_type = BoreholeType[bh_type_str]
 
         bc_str = inputs.get("boundary_condition", BoundaryCondition.UNIFORM_HEAT_FLUX.name).upper()
-        if bc_str == BoundaryCondition.UNIFORM_HEAT_FLUX.name:
-            self._boundary_condition = BoundaryCondition.UNIFORM_HEAT_FLUX
-        elif bc_str == BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP.name:
-            self._boundary_condition = BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP
-        else:
+        if bc_str not in BoundaryCondition.__members__:
             raise LookupError(f'boundary_condition "{bc_str}" not supported')
 
         bh_diameter = inputs["borehole_diameter"]
@@ -229,7 +247,7 @@ class Borehole:
         fluid_type = inputs.get("fluid_type")
         fluid_concentration = inputs.get("fluid_concentration", 0)
 
-        if self._bh_type == BoreholeType.SINGLE_U_TUBE:
+        if bh_type == BoreholeType.SINGLE_U_TUBE:
             pipe_outer_dia_single = inputs["single_u_tube"]["pipe_outer_diameter"]
             dimension_ratio_single = inputs["single_u_tube"]["pipe_dimension_ratio"]
             shank_space_single = inputs["single_u_tube"]["shank_space"]
@@ -250,12 +268,13 @@ class Borehole:
                 fluid=fluid,
             )
 
-        elif self._bh_type == BoreholeType.DOUBLE_U_TUBE:
+        elif bh_type == BoreholeType.DOUBLE_U_TUBE:
             pipe_outer_dia_double = inputs["double_u_tube"]["pipe_outer_diameter"]
             dimension_ratio_double = inputs["double_u_tube"]["pipe_dimension_ratio"]
             shank_space_double = inputs["double_u_tube"]["shank_space"]
             pipe_conductivity_double = inputs["double_u_tube"]["pipe_conductivity"]
             pipe_inlet_arrangement = inputs["double_u_tube"]["pipe_inlet_arrangement"]
+            flow_configuration = inputs["double_u_tube"].get("flow_configuration", "PARALLEL")
 
             self.init_double_u_borehole(
                 bh_diameter,
@@ -271,9 +290,10 @@ class Borehole:
                 fluid_concentration,
                 bc_str,
                 fluid=fluid,
+                flow_configuration=flow_configuration,
             )
 
-        elif self._bh_type == BoreholeType.COAXIAL:
+        else:  # BoreholeType.COAXIAL
             pipe_outer_dia_coax = inputs["coaxial"]["outer_pipe_outer_diameter"]
             outer_pipe_dimension_ratio = inputs["coaxial"]["outer_pipe_dimension_ratio"]
             pipe_conductivity_coax = inputs["coaxial"]["outer_pipe_conductivity"]
@@ -297,9 +317,6 @@ class Borehole:
                 bc_str,
                 fluid=fluid,
             )
-
-        else:
-            raise NotImplementedError(f'bh_type "{self._bh_type.name}" not implemented')
 
     def set_fluid(self, fluid: BaseFluid) -> None:
         """
@@ -353,7 +370,7 @@ class Borehole:
             raise OperatingPointError(f"Mean fluid temperature must be between {fluid.t_min} and {fluid.t_max} °C")
 
         effective = self.calc_bh_resist(mass_flow_rate, temperature)
-        circuit_flow = mass_flow_rate / 2 if isinstance(model, DoubleUTube) else mass_flow_rate
+        circuit_flow = model.u_tube_mass_flow(mass_flow_rate) if isinstance(model, DoubleUTube) else mass_flow_rate
         r_v = model.length / (circuit_flow * fluid.cp(temperature))
         per_leg = None
         coaxial = None
@@ -368,14 +385,18 @@ class Borehole:
             )
             coaxial = model.calc_branches(circuit_flow, temperature)
             local = coaxial.local
-            network = Network(coaxial.internal, r_v)
+            network = CoaxialNetwork(coaxial.internal, r_v)
             convection = coaxial.annulus_outer_convection
             conduction = coaxial.outer_pipe_conduction
             grout = coaxial.grout
         else:
+            if isinstance(model, DoubleUTube):
+                pressure_loss = model.calc_borehole_pressure_loss(mass_flow_rate, temperature)
+            else:
+                pressure_loss = model.pressure_loss(circuit_flow, temperature)
             hydraulics = UTubeHydraulics(
                 reynolds_number=model.mdot_to_re(circuit_flow, temperature),
-                pressure_loss_kpa=model.pressure_loss(circuit_flow, temperature) / 1000,
+                pressure_loss_kpa=pressure_loss / 1000,
             )
             if isinstance(model, SingleUBorehole):
                 legs = 2
@@ -390,7 +411,14 @@ class Borehole:
             else:
                 legs = 4
                 local = model.calc_bh_resist_local(circuit_flow, temperature)
-                network = Network(model.calc_internal_resist(circuit_flow, temperature), r_v)
+                internal = model.calc_internal_resist(circuit_flow, temperature)
+                if model.flow_configuration == DoubleUFlowConfiguration.SERIES:
+                    diagonal = model.pipe_inlet_arrangement == DoubleUPipeInletArrangement.DIAGONAL
+                    other = DoubleUPipeInletArrangement.ADJACENT if diagonal else DoubleUPipeInletArrangement.DIAGONAL
+                    other_internal = model.calc_internal_resist(circuit_flow, temperature, other)
+                    network = SeriesDoubleUNetwork(internal, r_v, other_internal)
+                else:
+                    network = ParallelDoubleUNetwork(internal, r_v)
 
             leg_conv = model.calc_conv_resist(circuit_flow, temperature)
             leg_cond = model.calc_cond_resist()
@@ -436,7 +464,8 @@ class Borehole:
 
         ``mass_flow_rate`` is the total borehole flow. For a parallel double U-tube,
         it is divided equally between the two identical U-tubes, consistent with the
-        flow definition used by Claesson and Javed (2019), Equations 42-46.
+        flow definition used by Claesson and Javed (2019), Equations 42-46. Each leg
+        of a series double U-tube carries the total flow.
 
         In the case of coaxial boreholes, the function returns the sum of the convection resistances
         at the two surfaces of the annular region.
@@ -450,8 +479,8 @@ class Borehole:
             case BoreholeType.SINGLE_U_TUBE:
                 return cast(SingleUBorehole, self._bh).calc_conv_resist(mass_flow_rate, temperature)
             case BoreholeType.DOUBLE_U_TUBE:
-                # Claesson and Javed (2019), Eqs. 42-46: two identical U-tubes in parallel.
-                return cast(DoubleUTube, self._bh).calc_conv_resist(mass_flow_rate / 2, temperature)
+                double_u = cast(DoubleUTube, self._bh)
+                return double_u.calc_conv_resist(double_u.u_tube_mass_flow(mass_flow_rate), temperature)
             case BoreholeType.COAXIAL:
                 return sum(cast(Coaxial, self._bh).calc_conv_resist_annulus(mass_flow_rate, temperature))
             case _:
@@ -463,7 +492,8 @@ class Borehole:
 
         ``mass_flow_rate`` is the total borehole flow. For a parallel double U-tube,
         it is divided equally between the two identical U-tubes, consistent with the
-        flow definition used by Claesson and Javed (2019), Equations 42-46.
+        flow definition used by Claesson and Javed (2019), Equations 42-46. Each leg
+        of a series double U-tube carries the total flow.
 
         For coaxial boreholes, this returns ``R_c,ao + R_p,a`` from Grundmann
         (2016), Equation 4.5: convection at the inner surface of the outer pipe plus
@@ -481,7 +511,35 @@ class Borehole:
             raise NotImplementedError(f"{self._bh_type} not implemented.")
 
         if self._bh_type == BoreholeType.DOUBLE_U_TUBE:
-            # Claesson and Javed (2019), Eqs. 42-46: two identical U-tubes in parallel.
-            return cast(DoubleUTube, self._bh).calc_fluid_pipe_resist(mass_flow_rate / 2, temperature)
+            double_u = cast(DoubleUTube, self._bh)
+            return double_u.calc_fluid_pipe_resist(double_u.u_tube_mass_flow(mass_flow_rate), temperature)
 
         return self._bh.calc_fluid_pipe_resist(mass_flow_rate, temperature)
+
+    def calc_pressure_loss(self, mass_flow_rate: float, temperature: float) -> float:
+        """
+        Computes the straight-pipe pressure loss across the borehole, excluding bends, crossovers and fittings.
+
+        A single U-tube carries the total flow through both legs. A parallel double U-tube
+        loses as much as one U-tube at half the flow. A series double U-tube carries the
+        total flow through both U-tubes. A coaxial borehole carries the total flow through
+        the inner pipe and the annulus in turn.
+
+        :param mass_flow_rate: total borehole mass flow rate, kg/s
+        :param temperature: average fluid temperature, Celsius
+        :return: pressure loss, Pa
+        :raises ValueError: if the mass flow rate is negative or nonfinite
+        """
+
+        validate_flow_rate("mass_flow_rate", mass_flow_rate)
+        match self._bh_type:
+            case BoreholeType.SINGLE_U_TUBE:
+                return cast(SingleUBorehole, self._bh).pressure_loss(mass_flow_rate, temperature)
+            case BoreholeType.DOUBLE_U_TUBE:
+                return cast(DoubleUTube, self._bh).calc_borehole_pressure_loss(mass_flow_rate, temperature)
+            case BoreholeType.COAXIAL:
+                coaxial = cast(Coaxial, self._bh)
+                inner = coaxial.inner_pipe.pressure_loss(mass_flow_rate, temperature)
+                return inner + coaxial.pressure_loss_annulus(mass_flow_rate, temperature)
+            case _:
+                raise NotImplementedError(f"{self._bh_type} not implemented.")
