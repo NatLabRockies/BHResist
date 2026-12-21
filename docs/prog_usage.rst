@@ -240,11 +240,13 @@ conductivity 1 W/(m·K), soil 2 W/(m·K)) with water, propylene glycol and
 lengths from 60 to 200 m. It agrees with multipole order 1 to within 0.001%
 and with multipole order 2 to within 0.5%.
 
-Like the parallel model, which is also first order, it moves away from
-multipole order 2 as the grout conductivity rises. In a scan of pipe sizes,
-borehole radii, shank spacings and soil conductivities at one water flow, it
-fell below order 2 by up to about 0.3% at a grout conductivity of
-2.5 W/(m·K) and about 1% at 4 W/(m·K).
+Like the parallel model, which is also first order, it falls below multipole
+order 2, which is unconservative for sizing. The gap grows with grout
+conductivity, with legs close together and with fluid-to-pipe resistance, so
+it is largest in laminar flow. With touching legs in laminar propylene glycol
+it reached about 1.5-1.8% at a grout conductivity of 2.5 W/(m·K) and
+2.5-3.8% at 4 W/(m·K), for series and parallel alike, against about 0.2%
+for turbulent water at 2.5 W/(m·K).
 
 Coaxial
 -------
