@@ -438,6 +438,20 @@ test('import rejects duplicate fields and opens a valid custom file on mobile', 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
+for (const boundary of ['uniform_heat_flux', 'uniform_borehole_wall_temp']) {
+  test('import rejects a series double U-tube with ' + boundary, async ({page}) => {
+    await page.getByRole('button', { name: 'Input JSON' }).click();
+    const editor = page.getByLabel('Configuration JSON');
+    const config = cli('../bhr/examples/double-u.json').configuration;
+    config.boundary_condition = boundary;
+    config.double_u_tube.flow_configuration = 'series';
+    await editor.fill(JSON.stringify(config));
+    await page.getByText('Apply inputs').click();
+    await expect(page.getByRole('alert')).toContainText('Use the bhresist command for series');
+    await expect(editor).toBeVisible();
+  });
+}
+
 test('wheel scrolling leaves inputs alone and buttons and keys use the displayed units', async ({ page }) => {
   const field = (name: string) => page.getByRole('spinbutton', { name, exact: true });
   const button = (name: string) => page.getByRole('button', { name, exact: true });
