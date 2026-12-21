@@ -22,7 +22,14 @@ export const pipeSizes = [
 ];
 
 export type Kind = keyof typeof examples;
-export type Config = typeof single | typeof double | typeof coaxial;
+export type FlowConfiguration = 'PARALLEL' | 'SERIES';
+type DoubleConfig = typeof double & { double_u_tube: { flow_configuration?: FlowConfiguration } };
+export type Config = typeof single | DoubleConfig | typeof coaxial;
+
+export function isSeries(config: Config): boolean {
+  return 'double_u_tube' in config && config.double_u_tube.flow_configuration === 'SERIES';
+}
+
 export interface FluidProperties {
   density: number;
   dynamicViscosity: number;

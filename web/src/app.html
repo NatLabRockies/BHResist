@@ -54,6 +54,24 @@
             </button>
           }
         </div>
+        @if (double(); as d) {
+          <div class="fields">
+            <label>Flow configuration
+              <select [ngModel]="d.flow_configuration ?? 'PARALLEL'" (ngModelChange)="changeConnection($event)">
+                <option value="PARALLEL">Parallel</option><option value="SERIES">Series</option>
+              </select>
+            </label>
+            <label>Inlet arrangement
+              <select [ngModel]="d.pipe_inlet_arrangement" (ngModelChange)="setUTube('pipe_inlet_arrangement', $event)">
+                <option value="DIAGONAL">Diagonal</option><option value="ADJACENT">Adjacent</option>
+              </select>
+            </label>
+          </div>
+          @if (isSeries(config())) {
+            <p>Inlet arrangement sets the positions of the two downward legs, A and C.
+              Series requires a uniform borehole wall temperature.</p>
+          }
+        }
       </div>
       <div class="group">
         <h3>Operating conditions</h3>
@@ -83,7 +101,10 @@
                         [limits]="temperatureLimits()"
                         [(value)]="temperature" (valueChange)="schedule()"/>
         </div>
-        @if (double()) { <p><em>Flow splits equally between the two parallel U-tubes.</em></p> }
+        @if (double()) {
+          <p><em>{{ isSeries(config()) ? 'The full flow passes through both U-tubes in sequence.'
+            : 'Flow splits equally between the two parallel U-tubes.' }}</em></p>
+        }
       </div>
       <div class="group">
         <h3>Borehole geometry</h3>
@@ -105,13 +126,6 @@
             <bhr-number label="Shank spacing" [unit]="units().diameter"
                         [limits]="spacingLimits()" [step]="system() === 'SI' ? 1 : 0.0625"
                         [value]="p.shank_space" title="Distance from borehole center to pipe center" (valueChange)="setUTube('shank_space', $event)"/>
-            @if (double(); as d) {
-              <label>Inlet arrangement
-                <select [ngModel]="d.pipe_inlet_arrangement" (ngModelChange)="setUTube('pipe_inlet_arrangement', $event)">
-                  <option value="DIAGONAL">Diagonal</option><option value="ADJACENT">Adjacent</option>
-                </select>
-              </label>
-            }
           }
           @if (coaxial(); as p) {
             <bhr-number label="Inner pipe OD" [unit]="units().diameter"
@@ -154,7 +168,8 @@
                         [value]="p.outer_pipe_conductivity" (valueChange)="setCoaxial('outer_pipe_conductivity', $event)"/>
           }
           <label class="wide">Boundary condition
-            <select [ngModel]="config().boundary_condition" (ngModelChange)="setConfig('boundary_condition', $event)">
+            <select [ngModel]="config().boundary_condition" [disabled]="isSeries(config())"
+                    (ngModelChange)="setConfig('boundary_condition', $event)">
               <option value="uniform_heat_flux">Uniform heat flux</option>
               <option value="uniform_borehole_wall_temp">Uniform borehole wall temperature</option>
             </select>
@@ -171,6 +186,7 @@
       } @else if (error()) {
         <section class="card notice" role="alert"><h2>Check your inputs</h2><p>{{ errorMessage(error()) }}</p></section>
       } @else if (report(); as r) {
+        @let series = isSeries(r.configuration);
         @let totalPressure = (r.hydraulics.pressure_loss_kpa * units().pressure.scale).toFixed(1);
         @let re = r.hydraulics.reynolds_number?.toFixed(0);
         @let innerRe = r.hydraulics.inner_pipe_reynolds_number?.toFixed(0);
@@ -305,7 +321,8 @@
                     }
                     <div><dt>Total pressure loss</dt><dd>{{ totalPressure }} {{ units().pressure.label }}</dd></div>
                   </dl>
-                  <p><em>Pressure loss includes straight pipe sections only.</em></p>
+                  <p><em>{{ series ? 'Pressure loss includes all four straight legs. Bends and the crossover are excluded.'
+                    : 'Pressure loss includes straight pipe sections only.' }}</em></p>
                 </section>
                 @if (fluidProperties(); as fluid) {
                   <section aria-labelledby="fluid-heading">
@@ -349,21 +366,25 @@
                 <h2>Model quantities ({{ units().resistance.label }})</h2>
                 <dl>
                   @for (entry of details(r) | keyvalue; track entry.key) {
+                    @let arrangement = internalArrangement(entry.key, r.configuration);
                     <div>
                       <dt>
                         <bhr-tooltip [tipId]="'model-' + entry.key">
                           <span>
-                            {{ entry.key.replaceAll('_', ' ') }}{{ r.per_leg && entry.key in r.per_leg ? ' per leg' : '' }}
+                            @if (series && arrangement) {
+                              Internal ({{ arrangement }})
+                            } @else {
+                              {{ entry.key.replaceAll('_', ' ') }}{{ r.per_leg && entry.key in r.per_leg ? ' per leg' : '' }}
+                            }
                             <span class="symbol">
                               @switch (entry.key) {
                                 @case ('flow_parameter') { R<sub>v</sub> }
                                 @case ('direct_coupling') { R<sub>12</sub> }
                                 @case ('leg_to_wall') { 2R<sub>b</sub> }
-                                @case ('internal') {
+                                @case ('internal')
+                                @case ('other_arrangement_internal') {
                                   R<sub>a</sub>@if (r.coaxial) { = R<sub>12</sub> }
-                                  @if ('double_u_tube' in r.configuration) {
-                                    <sup>{{ r.configuration.double_u_tube.pipe_inlet_arrangement === 'DIAGONAL' ? 'd' : 'a' }}</sup>
-                                  }
+                                  @if (arrangement) { <sup>{{ arrangement[0] }}</sup> }
                                 }
                                 @case ('convection') { R<sub>conv</sub> }
                                 @case ('pipe_conduction') { R<sub>cond</sub> }

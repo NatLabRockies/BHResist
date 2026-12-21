@@ -438,19 +438,95 @@ test('import rejects duplicate fields and opens a valid custom file on mobile', 
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
-for (const boundary of ['uniform_heat_flux', 'uniform_borehole_wall_temp']) {
-  test('import rejects a series double U-tube with ' + boundary, async ({page}) => {
-    await page.getByRole('button', { name: 'Input JSON' }).click();
-    const editor = page.getByLabel('Configuration JSON');
+for (const arrangement of ['DIAGONAL', 'ADJACENT']) {
+  test('series double U-tube matches the CLI with ' + arrangement + ' inlets', async ({page}) => {
+    const button = (name: string) => page.getByRole('button', {name, exact: true});
+    await button('Double U-tube').click();
+    const connection = page.getByLabel('Flow configuration');
+    await expect(connection).toHaveValue('PARALLEL');
+    await connection.selectOption('SERIES');
+    await page.getByLabel('Inlet arrangement').selectOption(arrangement);
+    await page.getByText('Materials & boundary condition').click();
+    const boundary = page.getByRole('combobox', {name: 'Boundary condition'});
+    await expect(boundary).toHaveValue('uniform_borehole_wall_temp');
+    await expect(boundary).toBeDisabled();
     const config = cli('../bhr/examples/double-u.json').configuration;
-    config.boundary_condition = boundary;
-    config.double_u_tube.flow_configuration = 'series';
-    await editor.fill(JSON.stringify(config));
-    await page.getByText('Apply inputs').click();
-    await expect(page.getByRole('alert')).toContainText('Use the bhresist command for series');
-    await expect(editor).toBeVisible();
+    config.boundary_condition = 'uniform_borehole_wall_temp';
+    Object.assign(config.double_u_tube, {flow_configuration: 'SERIES', pipe_inlet_arrangement: arrangement});
+    const expected = cli('-', 20, 0.5, JSON.stringify(config));
+    compare(await exportedReport(page), expected);
+    const diagonal = arrangement === 'DIAGONAL';
+    await page.setViewportSize({width: 971, height: 900});
+    const drawing = page.locator('.drawing');
+    await expect(drawing.locator('.flow-path')).toHaveText('Inlet A ↓ → B ↑ → C ↓ → D ↑ Outlet');
+    expect(await drawing.locator('.flow-path').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+    const legs = drawing.locator('svg g[transform]');
+    await expect(legs.locator('text')).toHaveText(['A', 'B', 'C', 'D']);
+    await expect(legs.nth(2)).toHaveAttribute('transform', diagonal ? /^translate\([\d.]+ 0\)$/ : /^translate\(0 [\d.]+\)$/);
+    await expect(page.locator('#breakdown-convection')).toContainText('divided by four');
+    await expect(page.locator('#breakdown-axial_correction')).toContainText('both internal resistances');
+
+    await button('Hydraulics').click();
+    const hydraulics = page.getByRole('region', {name: 'Flow and pressure loss'});
+    await expect(hydraulics.locator('div').filter({hasText: 'Flow per U-tube'}).locator('dd')).toHaveText('0.5 kg/s');
+    await expect(hydraulics).toContainText(expected.hydraulics.reynolds_number.toFixed(0));
+    await expect(hydraulics).toContainText(expected.hydraulics.pressure_loss_kpa.toFixed(1) + ' kPa');
+    await expect(hydraulics).toContainText('all four straight legs');
+
+    await button('Model details').click();
+    await expect(page.locator('#model-flow_parameter')).toContainText('full flow');
+    for (const [key, label] of [['internal', diagonal ? 'diagonal' : 'adjacent'],
+      ['other_arrangement_internal', diagonal ? 'adjacent' : 'diagonal']]) {
+      const trigger = page.locator('[aria-describedby="model-' + key + '"]');
+      await expect(trigger).toContainText('Internal (' + label + ')');
+      await expect(trigger.locator('sup')).toHaveText(label[0]);
+      await expect(trigger).toHaveAccessibleDescription(new RegExp(label + ' inlets'));
+      await expect(page.locator('.panel dl div').filter({has: trigger}).locator('dd'))
+        .toHaveText(expected.network[key].toFixed(8));
+    }
+    await connection.selectOption('PARALLEL');
+    await expect(boundary).toBeEnabled();
+    await expect(boundary).toHaveValue('uniform_heat_flux');
+    await expect(page.locator('#model-other_arrangement_internal')).toHaveCount(0);
+    await expect(drawing.locator('.flow-path')).toHaveCount(0);
+    await boundary.selectOption('uniform_borehole_wall_temp');
+    await connection.selectOption('SERIES');
+    await connection.selectOption('PARALLEL');
+    await expect(boundary).toHaveValue('uniform_borehole_wall_temp');
   });
 }
+
+test('series JSON requires wall temperature and supports volumetric flow in IP units', async ({page}) => {
+  await page.setViewportSize({width: 375, height: 812});
+  await page.getByRole('button', {name: 'IP', exact: true}).click();
+  await page.getByLabel('Flow rate unit').selectOption('US gpm');
+  await page.getByRole('spinbutton', {name: 'Volumetric flow rate'}).fill('5');
+  await page.getByRole('button', {name: 'Input JSON'}).click();
+  const editor = page.getByLabel('Configuration JSON');
+  const config = cli('../bhr/examples/double-u.json').configuration;
+  config.double_u_tube.flow_configuration = 'series';
+  await editor.fill(JSON.stringify(config));
+  await page.getByText('Apply inputs').click();
+  await expect(page.getByRole('alert')).toContainText('uniform_borehole_wall_temp');
+  await expect(editor).toBeVisible();
+  config.boundary_condition = 'uniform_borehole_wall_temp';
+  await editor.fill(JSON.stringify(config));
+  await page.getByText('Apply inputs').click();
+  await expect(editor).toBeHidden();
+  await expect(page.getByLabel('Flow configuration')).toHaveValue('SERIES');
+  const expected = cli('-', 20, 5 * 0.003785411784 / 60 * 1014.7765850357973, JSON.stringify(config));
+  compare(await exportedReport(page), expected);
+  await page.getByRole('button', {name: 'Hydraulics'}).click();
+  await expect(page.locator('.panel')).toContainText((expected.hydraulics.pressure_loss_kpa / 2.98906692).toFixed(1) + ' ft H₂O');
+  await page.getByRole('button', {name: 'Model details'}).click();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.getByRole('button', {name: 'Enlarge cross section'}).click();
+  await expect(page.getByRole('dialog').locator('.flow-path')).toBeVisible();
+  await page.getByRole('button', {name: 'Close drawing'}).click();
+  await page.getByText('Reset example').click();
+  await expect(page.getByLabel('Flow configuration')).toHaveValue('PARALLEL');
+  compare(await exportedReport(page), cli('../bhr/examples/double-u.json'));
+});
 
 test('wheel scrolling leaves inputs alone and buttons and keys use the displayed units', async ({ page }) => {
   const field = (name: string) => page.getByRole('spinbutton', { name, exact: true });
