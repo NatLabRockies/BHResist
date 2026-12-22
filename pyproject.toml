@@ -40,13 +40,13 @@ Releases = "https://github.com/NatLabRockies/BHResist/releases"
 
 [dependency-groups]
 dev = [
-    "pre-commit>=4",
+    "pre-commit>=4; python_version >= '3.11'",
     "pytest>=9",
     "pytest-cov>=7",
 ]
 docs = [
-    "sphinx>=8",
-    "sphinx-rtd-theme>=3",
+    "sphinx>=8; python_version >= '3.13'",
+    "sphinx-rtd-theme>=3; python_version >= '3.13'",
 ]
 
 [tool.pytest.ini_options]
