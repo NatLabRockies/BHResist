@@ -5,4 +5,3 @@ Double U-tube Grouted Borehole
    :members:
    :undoc-members:
    :show-inheritance:
-   :noindex:

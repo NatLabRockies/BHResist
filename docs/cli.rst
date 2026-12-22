@@ -1,9 +1,14 @@
-Command-line resistance reports
-===============================
+Command-line interface
+======================
 
-Install BHResist to get the ``bhresist`` command, or use ``uv run bhresist``
-from a source checkout. Start with an example and edit its JSON to match
-your borehole.
+Use a :ref:`source installation <source-install>` for the ``bhresist`` command.
+The PyPI release 0.4.0 does not include the CLI. From a source checkout
+you can also prefix each command with ``uv run``.
+
+Export the examples and run a parallel double U-tube report at a mean
+fluid temperature of 20 °C and a total flow rate of 0.5 kg/s. If you
+already exported the examples in :doc:`getting_started`, skip the first
+command.
 
 .. code-block:: console
 
@@ -60,21 +65,10 @@ to read from standard input. For example, in a POSIX shell run
 Reynolds numbers and pressure loss
 ----------------------------------
 
-The report gives dimensionless Reynolds numbers and frictional pressure loss
-in kilopascals for the full borehole flow path. It excludes bends, fittings and
-headers. A U-tube includes both straight legs. For identical U-tubes in
-parallel, the pressure drop across the borehole equals the drop across one
-circuit at half the total flow. U-tubes in series each carry the total flow,
-and their pressure drops add.
-
-For a coaxial borehole, the inner pipe and annulus each span the active length.
-Their pressure losses add. The reported annular Reynolds number uses the
-hydraulic diameter and mean annular velocity. For the friction factor only,
-BHResist applies the concentric-annulus correction in
-`KSC-STD-Z-0017 Rev. A, equations 7–9 <https://standards.nasa.gov/sites/default/files/standards/KSC/A/0/KSC-STD-Z-0017_RevA_Final.pdf#page=37>`_.
-This gives the fully developed laminar solution. The model estimates
-transitional and turbulent losses by evaluating the smooth-pipe friction
-factor at the corrected Reynolds number.
+The report gives dimensionless Reynolds numbers and the total pressure
+loss in kPa. It includes the straight sections of the full borehole flow
+path and excludes bends, crossovers, fittings and headers. See
+:ref:`hydraulics` for circuit flow rates and the annular correction.
 
 Configuration files
 -------------------
@@ -116,8 +110,8 @@ Use the radial shank space for each pipe. Set ``pipe_inlet_arrangement`` to
 The U-tubes are in parallel unless ``double_u_tube`` includes the optional
 ``flow_configuration`` field set to ``SERIES`` (``PARALLEL`` is the default).
 Series U-tubes require ``uniform_borehole_wall_temp``. For series,
-``pipe_inlet_arrangement`` gives the positions of the two downward legs;
-:doc:`prog_usage` shows both layouts. With ``flow_configuration`` set to
+``pipe_inlet_arrangement`` gives the positions of the two downward legs.
+See :ref:`series-example` for both layouts. With ``flow_configuration`` set to
 ``SERIES``, ``pipe_inlet_arrangement`` set to ``ADJACENT`` and
 ``uniform_borehole_wall_temp``, the example above gives
 
@@ -156,6 +150,8 @@ The outer pipe must leave space for grout.
 .. literalinclude:: ../bhr/examples/coaxial.json
    :language: json
 
+.. _json-report:
+
 Reading the JSON report
 -----------------------
 
@@ -179,7 +175,8 @@ Schema version 1 includes ``schema_version``, the resolved ``configuration``,
     ``flow_parameter`` (Rv) is active length divided by circuit mass flow
     and specific heat. Single U-tubes also include ``leg_to_wall`` (2 Rb)
     and ``direct_coupling`` (R12). This network branch can be negative.
-    If 4 Rb equals Ra, R12 is undefined and reported as ``null`` with a warning.
+    When 4 Rb equals Ra, this branch is open. The CLI reports ``null`` for R12
+    and writes a warning to standard error.
     Series double U-tubes evaluate Ra and Rv at the total flow and also include
     ``other_arrangement_internal``, Ra for the other inlet arrangement, which
     sets the heat passing between the two U-tubes.

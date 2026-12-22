@@ -1,53 +1,69 @@
 # BHResist
 
-A pure Python library for calculating the effective thermal resistance of grouted single U-tube, double U-tube (parallel or series), and coaxial borehole heat exchangers. The single- and double-U-tube models use first-order closed-form multipole approximations. The coaxial model uses a one-dimensional resistance network. Uniform heat-flux and uniform borehole-wall-temperature boundary conditions are supported; series double U-tubes support uniform borehole wall temperature only.
+BHResist is a pure Python library for calculating the effective thermal resistance of grouted borehole heat exchangers. It models single U-tubes, double U-tubes in parallel or series, and coaxial boreholes.
 
-The public calculation methods accept total borehole mass flow rate. For a parallel double U-tube, BHResist divides that flow equally between the two U-tubes. In a series double U-tube, every leg carries the total flow. Thermal resistances are reported in K/(W/m), equivalently m-K/W.
+**[Open the web calculator](https://natlabrockies.github.io/BHResist/)** · [Documentation](https://bhresist.readthedocs.io/) · [Example inputs](https://github.com/NatLabRockies/BHResist/tree/main/bhr/examples)
 
-BHResist is intended to be a lightweight library that can be imported into other Python applications without bulky dependencies.
+Start with a built-in example or load your own JSON file in the calculator. Change the geometry, fluid, temperature, or flow rate in SI or IP units to see how they affect thermal resistance, Reynolds number, and pressure loss.
 
-## Web calculator
+## Python
 
-[Open the BHResist calculator](https://natlabrockies.github.io/BHResist/) to run calculations in your browser. Start with a single U-tube, parallel double U-tube or coaxial example, edit the inputs or load a CLI configuration, and export the calculated report as JSON.
+Install the library from PyPI with Python 3.10 or newer.
 
-See the [web calculator guide](web/README.md) for input options, units and local setup.
+```sh
+python -m pip install BHResist
+```
+
+The following example calculates the effective resistance of a 200 m single U-tube borehole carrying 20% propylene glycol at a mean fluid temperature of 20 °C and a total flow of 0.5 kg/s.
+
+```python
+from bhr.borehole import Borehole
+
+bh = Borehole()
+bh.init_single_u_borehole(
+    borehole_diameter=0.127,
+    length=200,
+    pipe_outer_diameter=0.032,
+    pipe_dimension_ratio=11,
+    shank_space=0.032,  # Distance from borehole center to pipe center
+    pipe_conductivity=0.4,
+    grout_conductivity=1.6,
+    soil_conductivity=2.0,
+    fluid_type="propylene_glycol",
+    fluid_concentration=0.20,
+)
+rb_star = bh.calc_bh_resist(mass_flow_rate=0.5, temperature=20)
+print(f"{rb_star:.5f} m·K/W")  # 0.11776 m·K/W
+```
+
+Use meters for lengths, W/(m·K) for conductivities, and a fraction for fluid concentration. The [Python guide](https://github.com/NatLabRockies/BHResist/blob/main/docs/prog_usage.rst) includes examples for each configuration and shows how to define custom fluid properties.
 
 ## Command line
 
-Export editable examples and calculate Reynolds numbers, straight-pipe pressure loss and thermal resistance components at a mean fluid temperature of 20 °C and a total borehole mass flow of 0.5 kg/s.
+The command-line interface and series double U-tube model were added after the PyPI release `0.4.0`. To use either, install from source.
+
+```sh
+git clone https://github.com/NatLabRockies/BHResist.git
+cd BHResist
+python -m pip install .
+```
+
+Export editable JSON files and run the same single U-tube example.
 
 ```sh
 bhresist export-examples ./examples
-bhresist report examples/double-u.json --temperature 20 --mass-flow-rate 0.5
-bhresist report examples/coaxial.json --temperature 20 --mass-flow-rate 0.5 --format json
+bhresist report examples/single-u.json --temperature 20 --mass-flow-rate 0.5
 ```
 
-From a source checkout, prefix each command with `uv run`. The export command creates the destination directory and refuses to overwrite existing files. The [command-line guide](docs/cli.rst) covers all three configurations, input units, standard input, and the JSON report.
+The report breaks down the effective resistance (**0.11776 m·K/W**) and gives the Reynolds number (**11,978**) and pressure loss (**194.43 kPa**). Pressure loss covers the straight pipe sections only, excluding bends, fittings, and headers.
 
-## Fluid properties
+Add `--format json` to print the full-precision results as JSON. See the [command-line guide](https://github.com/NatLabRockies/BHResist/blob/main/docs/cli.rst) for input fields, units, and output options.
 
-BHResist uses the public fluid API provided by SecondaryCoolantProps 1.5 or newer. Built-in fluids can be selected with the `fluid_type` and `fluid_concentration` initializer arguments.
+## Model assumptions
 
-User-defined fluids can contain constant or temperature-dependent properties:
-
-    from scp import get_fluid
-
-    custom_fluid = get_fluid(
-        "user_defined",
-        name="BoreholeFluid",
-        viscosity=lambda temp: 0.003 - 1.0e-5 * temp,
-        specific_heat=3200.0,
-        density=lambda temp: 1050.0 - 0.4 * temp,
-        conductivity=0.42,
-        t_min=-20.0,
-        t_max=80.0,
-    )
-
-Pass this object as `fluid=custom_fluid` when initializing a borehole and omit `fluid_type` and `fluid_concentration`. An initialized model can adopt another SecondaryCoolantProps fluid with `borehole.set_fluid(custom_fluid)`.
-
-## Documentation
-
-Documentation for BHResist can be found at https://bhresist.readthedocs.io.
+- **Thermal resistance.** U-tube models use first-order closed-form multipole approximations. The coaxial model uses a one-dimensional resistance network.
+- **Flow rate.** Supply the total borehole flow. Parallel U-tubes split it equally. In series, each U-tube carries the full flow. In a coaxial borehole, the inner pipe and annulus each carry the full flow.
+- **Boundary conditions.** The default is uniform heat flux. All models support uniform borehole wall temperature, which is required for series double U-tubes.
 
 ## Citation
 
