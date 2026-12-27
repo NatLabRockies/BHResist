@@ -20,14 +20,14 @@ inputs and the results.
 Installation
 ------------
 
-Use Python 3.10 or newer in a virtual environment. Choose one installation
-based on the features you need.
+Use Python 3.10 or newer in a virtual environment. Install the published
+package, or install from source to use changes that are not yet released.
 
 Published package
 ~~~~~~~~~~~~~~~~~
 
-The PyPI release 0.4.0 supports the :ref:`single U-tube example <single-example>`,
-parallel double U-tubes and coaxial boreholes in Python.
+Since version 0.5.0, the PyPI release includes every model, the detailed
+resistance reports and the command-line interface (CLI).
 
 .. code-block:: sh
 
@@ -38,8 +38,8 @@ parallel double U-tubes and coaxial boreholes in Python.
 Source installation
 ~~~~~~~~~~~~~~~~~~~
 
-For the command-line interface (CLI), detailed resistance reports or series
-double U-tubes, install from source. These features were added after 0.4.0.
+Install from source to work on BHResist or to use changes made after the
+latest release.
 
 .. code-block:: sh
 

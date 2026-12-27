@@ -1,8 +1,8 @@
 Command-line interface
 ======================
 
-Use a :ref:`source installation <source-install>` for the ``bhresist`` command.
-The PyPI release 0.4.0 does not include the CLI. From a source checkout
+The ``bhresist`` command is installed with the package from version 0.5.0
+(``python -m pip install BHResist``). From a :ref:`source checkout <source-install>`
 you can also prefix each command with ``uv run``.
 
 Export the examples and run a parallel double U-tube report at a mean
