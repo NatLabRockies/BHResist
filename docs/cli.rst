@@ -1,9 +1,15 @@
 Command-line interface
 ======================
 
-The ``bhresist`` command is installed with the package from version 0.5.0
-(``python -m pip install BHResist``). From a :ref:`source checkout <source-install>`
-you can also prefix each command with ``uv run``.
+BHResist 0.5.0 and later include the ``bhresist`` command. To install the
+package or upgrade from an earlier version, run
+
+.. code-block:: sh
+
+   python -m pip install "BHResist>=0.5.0"
+
+From a :ref:`source checkout <source-install>`, you can also prefix each
+command with ``uv run``.
 
 Export the examples and run a parallel double U-tube report at a mean
 fluid temperature of 20 °C and a total flow rate of 0.5 kg/s. If you

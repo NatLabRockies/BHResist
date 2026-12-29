@@ -51,7 +51,7 @@ First calculation
 -----------------
 
 To calculate resistance in Python, run the :ref:`single-example`. To get a
-full report from the CLI, run these commands after installing from source.
+full report from the CLI, run these commands.
 
 .. code-block:: sh
 
