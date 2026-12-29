@@ -6,11 +6,9 @@ from bhr.fluid import resolve_fluid
 from bhr.utilities import inch_to_m, smoothing_function, validate_flow_rate
 
 
-def _cubic_hermite(x: float, x0: float, x1: float, y0: float, y1: float, slope0: float, slope1: float) -> float:
-    """Return the cubic matching both endpoint values and their slopes dy/dx."""
-    span = x1 - x0
-    t = (x - x0) / span
-    return (1 - t) ** 2 * ((1 + 2 * t) * y0 + span * t * slope0) + t**2 * ((3 - 2 * t) * y1 + span * (t - 1) * slope1)
+def _petukhov_slope(re: float, f: float) -> float:
+    """Derivative of the Petukhov friction factor with respect to Reynolds number."""
+    return -2 * 0.79 * f**1.5 / re
 
 
 class Pipe:
@@ -176,12 +174,10 @@ class Pipe:
 
         if re < start:
             f_start = f_mid + slope * (start - midpoint)
-            return _cubic_hermite(re, low, start, f_low, f_start, -f_low / low, slope)
+            return smoothing_function(re, low, start, f_low, f_start, -f_low / low, slope)
         if re > end:
             f_end = f_mid + slope * (end - midpoint)
-            # Derivative of the Petukhov correlation at the turbulent boundary.
-            turbulent_slope = -2 * 0.79 * f_high**1.5 / high
-            return _cubic_hermite(re, end, high, f_end, f_high, slope, turbulent_slope)
+            return smoothing_function(re, end, high, f_end, f_high, slope, _petukhov_slope(high, f_high))
         return f_mid + slope * (re - midpoint)
 
     @staticmethod
@@ -262,9 +258,15 @@ class Pipe:
         :return: Nusselt number
         """
 
+        return self._gnielinski(re, temp)[0]
+
+    def _gnielinski(self, re: float, temp: float) -> tuple[float, float, float]:
+        """Return Nu, the Darcy factor and the denominator needed for the turbulent slope."""
         f = self.friction_factor(re)
         pr = self.fluid.prandtl(temp)
-        return (f / 8) * (re - 1000) * pr / (1 + 12.7 * (f / 8) ** 0.5 * (pr ** (2 / 3) - 1))
+        denominator = 1 + 12.7 * (f / 8) ** 0.5 * (pr ** (2 / 3) - 1)
+        nu = (f / 8) * (re - 1000) * pr / denominator
+        return nu, f, denominator
 
     def calc_cond_resist(self) -> float:
         """
@@ -295,12 +297,15 @@ class Pipe:
 
         re = self.mdot_to_re(m_dot, temp)
 
-        if re < low_reynolds:
+        if re <= low_reynolds:
             nu = self.laminar_nusselt()
-        elif low_reynolds <= re < high_reynolds:
+        elif re < high_reynolds:
             nu_low = self.laminar_nusselt()
-            nu_high = self.turbulent_nusselt(high_reynolds, temp)
-            nu = smoothing_function(re, low_reynolds, high_reynolds, nu_low, nu_high)
+            nu_high, f, denominator = self._gnielinski(high_reynolds, temp)
+            # Differentiate Gnielinski at fixed Pr, including the dependence of f on Re.
+            df = _petukhov_slope(high_reynolds, f)
+            slope = nu_high * (1 / (high_reynolds - 1000) + df / (2 * f) * (1 + 1 / denominator))
+            nu = smoothing_function(re, low_reynolds, high_reynolds, nu_low, nu_high, slope_high=slope)
         else:
             nu = self.turbulent_nusselt(re, temp)
 

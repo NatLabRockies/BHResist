@@ -177,8 +177,24 @@ class TestPipe(unittest.TestCase):
         temp = 20
         tol = 0.00001
         self.assertAlmostEqual(p.calc_conv_resist(0, temp), 0.13266, delta=tol)
-        self.assertAlmostEqual(p.calc_conv_resist(0.07, temp), 0.020731, delta=tol)
+        self.assertAlmostEqual(p.calc_conv_resist(0.07, temp), 0.026044, delta=tol)
         self.assertAlmostEqual(p.calc_conv_resist(2, temp), 0.00094, delta=tol)
+
+    def test_convection_matches_value_and_slope_at_transition_limits(self):
+        pipe = Pipe(**self.inputs)
+        re_per_kg_s = pipe.mdot_to_re(1.0, 20)
+
+        def resistance(re):
+            return pipe.calc_conv_resist(re / re_per_kg_s, 20)
+
+        h = 0.01
+        for re in (2000, 4000):
+            with self.subTest(re=re):
+                self.assertAlmostEqual(resistance(re - 1e-6), resistance(re + 1e-6), delta=1e-9)
+                a, b, c, d, e = (resistance(re + i * h) for i in (-2, -1, 0, 1, 2))
+                left = (3 * c - 4 * b + a) / (2 * h)
+                right = (-3 * c + 4 * d - e) / (2 * h)
+                self.assertAlmostEqual(left, right, delta=1e-11)
 
     def test_calc_resist(self):
         pipe = Pipe(**self.inputs)
