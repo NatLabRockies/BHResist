@@ -51,6 +51,23 @@ annulus outer surface, outer pipe conduction and grout. These terms form
 convection at the annulus inner surface form :math:`R_a`. The inner pipe
 therefore affects effective resistance through the axial correction.
 
+Convection in transitional flow
+-------------------------------
+
+BHResist interpolates the Nusselt number between the laminar and turbulent
+correlations over Re = 2,000–4,000 in circular pipes and Re = 2,300–10,000
+at both surfaces of a coaxial annulus. A single cubic Hermite polynomial
+matches the Nusselt number and its derivative with respect to Reynolds
+number at each end. This keeps the convection resistance and its slope
+continuous at fixed fluid properties.
+
+The laminar slope is zero. At the turbulent end, the circular pipe model
+uses the derivative of the Gnielinski correlation, including the variation
+of the Petukhov friction factor with Reynolds number. The annulus model
+uses the Dittus–Boelter derivative :math:`0.8\,\mathrm{Nu}/\mathrm{Re}`
+at both surfaces. The interpolation is a modeling choice and has not been
+calibrated against measurements.
+
 Boundary conditions
 -------------------
 

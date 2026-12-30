@@ -1,4 +1,4 @@
-from math import exp, isfinite, tanh
+from math import isfinite, tanh
 
 from bhr.enums import BoundaryCondition
 
@@ -27,39 +27,39 @@ def inch_to_m(x_inch: float) -> float:
     return x_inch * 0.0254
 
 
-def smoothing_function(x, x_low_limit, x_high_limit, y_low_limit, y_high_limit) -> float:
+def smoothing_function(
+    x: float,
+    x_low_limit: float,
+    x_high_limit: float,
+    y_low_limit: float,
+    y_high_limit: float,
+    slope_low: float = 0.0,
+    slope_high: float = 0.0,
+) -> float:
     """
-    Sigmoid smoothing function
-
-    https://en.wikipedia.org/wiki/Sigmoid_function
+    Interpolate with a cubic Hermite polynomial matching endpoint values and slopes.
 
     :param x: independent variable
     :param x_low_limit: lower limit on x range
     :param x_high_limit: upper limit on x range
-    :param y_low_limit: lower limit on y range
-    :param y_high_limit: upper limit on y range
-    :return: smoothed value between x_low_limit and x_high_limit. returns y_low_limit and y_high_limit
-    below and above the x_low_limit and x_high_limit, respectively.
+    :param y_low_limit: value at the lower x limit
+    :param y_high_limit: value at the upper x limit
+    :param slope_low: derivative dy/dx at the lower end of the interpolation interval
+    :param slope_high: derivative dy/dx at the upper end of the interpolation interval
+    :return: interpolated value, clamped to the endpoint values outside the interval
     """
 
-    # check lower and upper bounds
-    if x < x_low_limit:
+    if x <= x_low_limit:
         return y_low_limit
 
-    if x > x_high_limit:
+    if x >= x_high_limit:
         return y_high_limit
 
-    # interp x range to value between -5 to 5 for sigmoid function, which is picked to be
-    # within approx. 1% of the desired end points of the interpolation range, 0 to 1.
-    s_x_max = 5
-    s_x_min = -5
-    s_x = (x - x_low_limit) / (x_high_limit - x_low_limit) * (s_x_max - s_x_min) + s_x_min
-
-    # get sigmoid function for interpolation between real y values
-    s_y = 1 / (1 + exp(-s_x))
-
-    # finally interpolate to the final value
-    return s_y * (y_high_limit - y_low_limit) + y_low_limit
+    span = x_high_limit - x_low_limit
+    t = (x - x_low_limit) / span
+    return (1 - t) ** 2 * ((1 + 2 * t) * y_low_limit + span * t * slope_low) + t**2 * (
+        (3 - 2 * t) * y_high_limit + span * (t - 1) * slope_high
+    )
 
 
 def coth(x):

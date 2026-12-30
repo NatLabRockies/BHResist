@@ -146,27 +146,39 @@ class TestCoaxialBorehole(TestCase):
     def test_convective_resist_annulus(self):
         coax = Coaxial(**self.inputs)
 
-        # tests convective resistance of outside surface of inner pipe
-        # laminar flow
-        self.assertAlmostEqual(coax.calc_conv_resist_annulus(m_dot=0.1, temp=20)[0], 0.062236, delta=1e-3)
-        # transitional flow
-        self.assertAlmostEqual(coax.calc_conv_resist_annulus(m_dot=0.2, temp=20)[0], 0.051664, delta=1e-3)
-        # turbulent flow
-        self.assertAlmostEqual(coax.calc_conv_resist_annulus(m_dot=0.5, temp=20)[0], 0.005412, delta=1e-3)
-
-        # tests convective resistance of inside surface of outer pipe
-        # laminar flow
-        self.assertAlmostEqual(coax.calc_conv_resist_annulus(m_dot=0.1, temp=20)[1], 0.04499, delta=1e-3)
-        # transitional flow
-        self.assertAlmostEqual(coax.calc_conv_resist_annulus(m_dot=0.2, temp=20)[1], 0.036135, delta=1e-3)
-        # turbulent flow
-        self.assertAlmostEqual(coax.calc_conv_resist_annulus(m_dot=0.5, temp=20)[1], 0.003314, delta=1e-3)
+        # Both annular surfaces in laminar flow and on either side of the transition midpoint.
+        for flow, inner, outer in [
+            (0.1, 0.062236, 0.044993),
+            (0.2, 0.050530, 0.035192),
+            (0.5, 0.006864, 0.004212),
+        ]:
+            with self.subTest(flow=flow):
+                r_inner, r_outer = coax.calc_conv_resist_annulus(flow, 20)
+                self.assertAlmostEqual(r_inner, inner, delta=1e-6)
+                self.assertAlmostEqual(r_outer, outer, delta=1e-6)
 
         # fully turbulent flow above the interpolation range
         fully_turbulent = coax.calc_conv_resist_annulus(m_dot=1.0, temp=20)
         transitional = coax.calc_conv_resist_annulus(m_dot=0.5, temp=20)
         self.assertLess(fully_turbulent[0], transitional[0])
         self.assertLess(fully_turbulent[1], transitional[1])
+
+    def test_annulus_convection_matches_value_and_slope_at_transition_limits(self):
+        coax = Coaxial(**self.inputs)
+        re_per_kg_s = coax.re_annulus(1.0, 20)
+
+        def resistance(re, surface):
+            return coax.calc_conv_resist_annulus(re / re_per_kg_s, 20)[surface]
+
+        h = 0.01
+        for re in (2300, 10000):
+            for surface in (0, 1):
+                with self.subTest(re=re, surface=surface):
+                    self.assertAlmostEqual(resistance(re - 1e-6, surface), resistance(re + 1e-6, surface), delta=1e-9)
+                    a, b, c, d, e = (resistance(re + i * h, surface) for i in (-2, -1, 0, 1, 2))
+                    left = (3 * c - 4 * b + a) / (2 * h)
+                    right = (-3 * c + 4 * d - e) / (2 * h)
+                    self.assertAlmostEqual(left, right, delta=1e-11)
 
     def test_calc_conv_resist_returns_inner_pipe_and_annular_values(self):
         coax = Coaxial(**self.inputs)
@@ -187,9 +199,8 @@ class TestCoaxialBorehole(TestCase):
         # laminar flow
         self.assertAlmostEqual(coax.calc_local_bh_resistance(m_dot=0.1, temp=20)[0], 0.3472, delta=1e-3)
         # transitional flow
-        self.assertAlmostEqual(coax.calc_local_bh_resistance(m_dot=0.2, temp=20)[0], 0.3210, delta=1e-3)
-        # turbulent flow
-        self.assertAlmostEqual(coax.calc_local_bh_resistance(m_dot=0.5, temp=20)[0], 0.2381, delta=1e-3)
+        self.assertAlmostEqual(coax.calc_local_bh_resistance(m_dot=0.2, temp=20)[0], 0.3190, delta=1e-3)
+        self.assertAlmostEqual(coax.calc_local_bh_resistance(m_dot=0.5, temp=20)[0], 0.2405, delta=1e-3)
 
     def test_calc_fluid_pipe_resist_uses_outer_annulus_path(self):
         coax = Coaxial(**self.inputs)

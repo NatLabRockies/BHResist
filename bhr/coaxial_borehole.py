@@ -200,16 +200,20 @@ class Coaxial:
 
         re = self.re_annulus(m_dot, temp)
 
-        if re < low_reynolds:
+        if re <= low_reynolds:
             # use this Nusselt number when the flow is laminar
             nu_ii, nu_oo = self.laminar_nusselt_annulus()
 
-        elif low_reynolds <= re < high_reynolds:
-            # in between
+        elif re < high_reynolds:
             nu_ii_low, nu_oo_low = self.laminar_nusselt_annulus()
             nu_ii_high, nu_oo_high = self.turbulent_nusselt_annulus(high_reynolds, temp)
-            nu_ii = smoothing_function(re, low_reynolds, high_reynolds, nu_ii_low, nu_ii_high)
-            nu_oo = smoothing_function(re, low_reynolds, high_reynolds, nu_oo_low, nu_oo_high)
+            # Dittus-Boelter gives dNu/dRe = 0.8 Nu / Re at fixed Pr.
+            nu_ii = smoothing_function(
+                re, low_reynolds, high_reynolds, nu_ii_low, nu_ii_high, slope_high=0.8 * nu_ii_high / high_reynolds
+            )
+            nu_oo = smoothing_function(
+                re, low_reynolds, high_reynolds, nu_oo_low, nu_oo_high, slope_high=0.8 * nu_oo_high / high_reynolds
+            )
 
         else:
             # use this Nusselt number when the flow is fully turbulent

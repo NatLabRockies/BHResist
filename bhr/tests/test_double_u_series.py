@@ -65,7 +65,7 @@ PYGFUNCTION_CASES = [
     ("water", 0.0, 15.0, 0.5, 0.07, 200.0, "ADJACENT", 0.12264105029034665, 0.1226413),
     ("water", 0.0, 15.0, 0.3, 0.09, 60.0, "ADJACENT", 0.14995380205559813, 0.1499540),
     # 30% propylene glycol: laminar at half flow (Re 1,700) but transitional at the total flow (Re 3,400).
-    ("propylene_glycol", 0.3, 10.0, 0.4, 0.07, 100.0, "ADJACENT", 0.11684310207385681, 0.1168432),
+    ("propylene_glycol", 0.3, 10.0, 0.4, 0.07, 100.0, "ADJACENT", 0.11816382107167532, 0.1181639),
     # Laminar at both flows (Re 630 and 1,260).
     ("propylene_glycol", 0.3, 10.0, 0.15, 0.09, 200.0, "ADJACENT", 0.3073966330643982, 0.3073965),
     # Down legs diagonally opposite: pygfunction positions W, E (down) and S, N (up).
