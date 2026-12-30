@@ -129,6 +129,7 @@ def test_help(command, capsys):
         ("single-u", "fluid_type", "user_defined"),
         ("single-u", "fluid_type", "water"),
         ("single-u", "fluid_concentration", 20),
+        ("single-u", "fluid_concentration", True),
         ("single-u", "soil_conductivity", False),
         ("single-u", "grout_conductivity", 0),
         ("single-u", "length", float("nan")),
