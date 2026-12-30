@@ -65,5 +65,5 @@ def test_invalid_pipe_properties(field, value):
 
 
 def test_standalone_u_tube_rejects_overlapping_legs():
-    with pytest.raises(ValueError, match="overlap"):
+    with pytest.raises(ValueError, match=r"shank_space must be at least 0\.016 m.*U-tube legs.*overlap"):
         UTube(0.032, 11, 100, 0.015, 0.4, "water")

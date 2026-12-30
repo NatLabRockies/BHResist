@@ -23,16 +23,16 @@ def validate_pipe(outer_diameter: float, dimension_ratio: float, conductivity: f
     validate_positive(prefix + "pipe_conductivity", conductivity)
 
 
-def _shorter(a: float, b: float) -> bool:
-    """Treat lengths that differ only by floating-point roundoff as equal."""
+def _less_than_with_tolerance(a: float, b: float) -> bool:
+    """Return True if a is smaller than b by more than the roundoff tolerance."""
     return a < b and not isclose(a, b, rel_tol=1e-12)
 
 
-def validate_coaxial_fit(diameter: float, outer_pipe_od: float) -> None:
+def validate_coaxial_fit(borehole_diameter: float, outer_pipe_od: float) -> None:
     """Leave room for grout between the outer pipe and the borehole wall."""
-    validate_positive("borehole_diameter", diameter)
+    validate_positive("borehole_diameter", borehole_diameter)
     validate_positive("outer_pipe_outer_diameter", outer_pipe_od)
-    if outer_pipe_od >= diameter:
+    if outer_pipe_od >= borehole_diameter:
         raise ValueError("outer_pipe_outer_diameter must be smaller than borehole_diameter")
 
 
@@ -40,8 +40,11 @@ def validate_annulus(inner_pipe_od: float, outer_pipe_id: float) -> None:
     """Coaxial pipes require positive clearance for flow."""
     validate_positive("inner_pipe_outer_diameter", inner_pipe_od)
     validate_positive("outer_pipe_inner_diameter", outer_pipe_id)
-    if not _shorter(inner_pipe_od, outer_pipe_id):
-        raise ValueError("inner_pipe_outer_diameter must leave an open annulus inside the outer pipe")
+    if not _less_than_with_tolerance(inner_pipe_od, outer_pipe_id):
+        raise ValueError(
+            "inner_pipe_outer_diameter must be smaller than outer_pipe_inner_diameter "
+            f"({outer_pipe_id:.14g} m) to leave an open annulus"
+        )
 
 
 def validate_leg_spacing(pipe_od: float, spacing: float, *, double: bool) -> None:
@@ -49,14 +52,14 @@ def validate_leg_spacing(pipe_od: float, spacing: float, *, double: bool) -> Non
     validate_positive("pipe_outer_diameter", pipe_od)
     validate_positive("shank_space", spacing)
     minimum = pipe_od / sqrt(2) if double else pipe_od / 2
-    if _shorter(spacing, minimum):
-        raise ValueError("shank_space is too small to prevent pipe overlap")
+    if _less_than_with_tolerance(spacing, minimum):
+        raise ValueError(f"shank_space must be at least {minimum:.14g} m to prevent U-tube legs from overlapping")
 
 
-def validate_shank_space(diameter: float, pipe_od: float, spacing: float, *, double: bool) -> None:
+def validate_shank_space(borehole_diameter: float, pipe_od: float, spacing: float, *, double: bool) -> None:
     """U-tube legs may touch one another or the wall without overlapping."""
-    validate_positive("borehole_diameter", diameter)
+    validate_positive("borehole_diameter", borehole_diameter)
     validate_leg_spacing(pipe_od, spacing, double=double)
-    maximum = (diameter - pipe_od) / 2
-    if _shorter(maximum, spacing):
-        raise ValueError("shank_space is too large to keep pipes inside the borehole")
+    maximum = (borehole_diameter - pipe_od) / 2
+    if _less_than_with_tolerance(maximum, spacing):
+        raise ValueError("shank_space is too large to keep the U-tube legs inside the borehole")

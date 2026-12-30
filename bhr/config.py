@@ -53,17 +53,17 @@ def _check_pipe(geometry: dict, prefix: str, side: str = "") -> None:
     )
 
 
-def _check_geometry(kind: str, geometry: dict, diameter: float) -> None:
+def _check_geometry(kind: str, geometry: dict, borehole_diameter: float) -> None:
     prefix = kind + "."
     if kind == "coaxial":
         fields = {side + key for side in ("inner_", "outer_") for key in _PIPE}
         _check_fields(geometry, fields, prefix)
         _check_pipe(geometry, prefix, "inner_")
         _check_pipe(geometry, prefix, "outer_")
-        outer = geometry["outer_pipe_outer_diameter"]
-        validate_coaxial_fit(diameter, outer)
-        outer_id = Pipe.get_inner_dia(outer, geometry["outer_pipe_dimension_ratio"])
-        validate_annulus(geometry["inner_pipe_outer_diameter"], outer_id)
+        outer_pipe_od = geometry["outer_pipe_outer_diameter"]
+        validate_coaxial_fit(borehole_diameter, outer_pipe_od)
+        outer_pipe_id = Pipe.get_inner_dia(outer_pipe_od, geometry["outer_pipe_dimension_ratio"])
+        validate_annulus(geometry["inner_pipe_outer_diameter"], outer_pipe_id)
         return
 
     double = kind == "double_u_tube"
@@ -85,7 +85,7 @@ def _check_geometry(kind: str, geometry: dict, diameter: float) -> None:
                 raise ValueError("flow_configuration must be PARALLEL or SERIES")
             geometry["flow_configuration"] = flow
 
-    validate_shank_space(diameter, geometry["pipe_outer_diameter"], geometry["shank_space"], double=double)
+    validate_shank_space(borehole_diameter, geometry["pipe_outer_diameter"], geometry["shank_space"], double=double)
 
 
 def load_config(source: str) -> dict:
