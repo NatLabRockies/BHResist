@@ -369,7 +369,6 @@ class Borehole:
         if not fluid.t_min <= temperature <= fluid.t_max:
             raise OperatingPointError(f"Mean fluid temperature must be between {fluid.t_min} and {fluid.t_max} °C")
 
-        effective = self.calc_bh_resist(mass_flow_rate, temperature)
         circuit_flow = model.u_tube_mass_flow(mass_flow_rate) if isinstance(model, DoubleUTube) else mass_flow_rate
         r_v = model.length / (circuit_flow * fluid.cp(temperature))
         per_leg = None
@@ -377,6 +376,7 @@ class Borehole:
         network: Network
         hydraulics: UTubeHydraulics | CoaxialHydraulics
         if isinstance(model, Coaxial):
+            effective = self.calc_bh_resist(mass_flow_rate, temperature)
             hydraulics = CoaxialHydraulics(
                 inner_pipe_reynolds_number=model.inner_pipe.mdot_to_re(circuit_flow, temperature),
                 annulus_reynolds_number=model.re_annulus(circuit_flow, temperature),
@@ -398,10 +398,14 @@ class Borehole:
                 reynolds_number=model.mdot_to_re(circuit_flow, temperature),
                 pressure_loss_kpa=pressure_loss / 1000,
             )
+            leg_conv = model.calc_conv_resist(circuit_flow, temperature)
+            leg_cond = model.calc_cond_resist()
+            per_leg = PerLeg(leg_conv, leg_cond, leg_conv + leg_cond)
             if isinstance(model, SingleUBorehole):
                 legs = 2
-                local = model.calc_local_bh_resistance(circuit_flow, temperature)
-                internal = model.calc_total_internal_bh_resistance(circuit_flow, temperature)
+                local, internal, effective = model._resistances_from_pipe(
+                    per_leg.fluid_pipe, r_v, self._boundary_condition
+                )
                 try:
                     coupling = model.direct_coupling(internal, local)
                 except ZeroDivisionError:
@@ -410,6 +414,7 @@ class Borehole:
                 network = SingleUNetwork(internal, r_v, coupling, 2 * local)
             else:
                 legs = 4
+                effective = self.calc_bh_resist(mass_flow_rate, temperature)
                 local = model.calc_bh_resist_local(circuit_flow, temperature)
                 internal = model.calc_internal_resist(circuit_flow, temperature)
                 if model.flow_configuration == DoubleUFlowConfiguration.SERIES:
@@ -420,9 +425,6 @@ class Borehole:
                 else:
                     network = ParallelDoubleUNetwork(internal, r_v)
 
-            leg_conv = model.calc_conv_resist(circuit_flow, temperature)
-            leg_cond = model.calc_cond_resist()
-            per_leg = PerLeg(leg_conv, leg_cond, leg_conv + leg_cond)
             convection = leg_conv / legs
             conduction = leg_cond / legs
             grout = local - per_leg.fluid_pipe / legs

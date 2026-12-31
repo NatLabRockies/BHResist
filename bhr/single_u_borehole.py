@@ -2,6 +2,7 @@ from math import log, pi
 
 from scp.base_fluid import BaseFluid
 
+from bhr.enums import BoundaryCondition
 from bhr.geometry import validate_conductivities, validate_shank_space
 from bhr.u_tube import UTube
 from bhr.utilities import coth
@@ -72,13 +73,35 @@ class SingleUBorehole(UTube):
         )
         self.bh_length = length
         self.two_pi_kg = 2 * pi * self.grout_conductivity
+        self._init_multipole_terms()
 
         # Cached fluid-to-outer-pipe-wall resistance R_p for one U-tube leg.
-        self.pipe_resist = None
+        self.pipe_resist: float | None = None
+
+    def _init_multipole_terms(self) -> None:
+        """Precompute the parts of Eqs. 13 and 26 independent of flow and fluid properties."""
+        theta_1_sq = self.theta_1**2
+        theta_1_fourth = self.theta_1**4
+        gap = 1 - theta_1_fourth
+        self._theta_3_sq = self.theta_3**2
+
+        # Javed and Spitler (2017), Eq. 13: local resistance R_b.
+        self._local_scale = 1 / (4 * pi * self.grout_conductivity)
+        self._local_log = log(self.theta_2 / (2 * self.theta_1 * gap**self.sigma))
+        self._local_numerator = (1 - 4 * self.sigma * theta_1_fourth / gap) ** 2
+        self._local_denominator = 1 + 16 * self.sigma * theta_1_fourth / gap**2
+
+        # Javed and Spitler (2017), Eq. 26: total internal resistance R_a.
+        self._internal_scale = 1 / (pi * self.grout_conductivity)
+        self._internal_log = log((1 + theta_1_sq) ** self.sigma / (self.theta_3 * (1 - theta_1_sq) ** self.sigma))
+        self._internal_numerator = (gap + 4 * self.sigma * theta_1_sq) ** 2
+        self._internal_gap_sq = gap**2
+        self._theta_1_sq = theta_1_sq
+        self._one_plus_theta_1_fourth = 1 + theta_1_fourth
 
     def update_beta(self, m_dot: float, temp: float) -> float:
         """
-        Calculates and caches the dimensionless pipe-resistance parameter ``beta``.
+        Calculate the dimensionless parameter ``beta`` and store the current pipe resistance.
 
         Javed and Spitler (2017), Equation 14, defines
         ``beta = 2 pi k_g R_p``. The equivalent definition is Equation 3.47 in
@@ -89,20 +112,49 @@ class SingleUBorehole(UTube):
         :return: dimensionless pipe-resistance parameter ``beta``
         """
 
-        pipe_resist = self.calc_fluid_pipe_resist(m_dot, temp)
+        return self._beta_from_pipe_resistance(self.calc_fluid_pipe_resist(m_dot, temp))
+
+    def _beta_from_pipe_resistance(self, pipe_resist: float) -> float:
         self.pipe_resist = pipe_resist
-
-        # Javed and Spitler (2017), Eq. 14: beta = 2 pi k_g R_p.
-        beta = self.two_pi_kg * pipe_resist
-
-        return beta
+        return self.two_pi_kg * pipe_resist
 
     def _multipole_factor(self, beta: float) -> float:
         """Return b1 * theta_3**2, shared by the first-order terms in Eqs. 13 and 26."""
         # Scale each correction's numerator and denominator by b1 so the
         # correction vanishes at beta = 1 without dividing by 1 - beta.
         b1 = (1 - beta) / (1 + beta)
-        return b1 * self.theta_3**2
+        return b1 * self._theta_3_sq
+
+    def _local_resistance(self, beta: float, factor: float) -> float:
+        correction = factor * self._local_numerator / (1 + factor * self._local_denominator)
+        return self._local_scale * (beta + self._local_log - correction)
+
+    def _internal_resistance(self, beta: float, factor: float) -> float:
+        denominator = (1 - factor) * self._internal_gap_sq
+        denominator += 8 * factor * self.sigma * self._theta_1_sq * self._one_plus_theta_1_fourth
+        correction = factor * self._internal_numerator / denominator
+        return self._internal_scale * (beta + self._internal_log - correction)
+
+    def _multipole_resistances(self, beta: float) -> tuple[float, float]:
+        """Evaluate R_b and R_a with the same first-order coefficient."""
+        factor = self._multipole_factor(beta)
+        return self._local_resistance(beta, factor), self._internal_resistance(beta, factor)
+
+    def _resistances_from_pipe(
+        self, pipe_resist: float, r_v: float, boundary: BoundaryCondition
+    ) -> tuple[float, float, float]:
+        """Return local, internal and effective resistances from one leg's R_p and the flow parameter R_v."""
+        r_b, r_a = self._multipole_resistances(self._beta_from_pipe_resistance(pipe_resist))
+        if boundary == BoundaryCondition.UNIFORM_HEAT_FLUX:
+            # Javed and Spitler (2016), Eq. 3.67.
+            effective = r_b + (1 / (3 * r_a)) * r_v**2
+        elif boundary == BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP:
+            # Javed and Spitler (2016), Eqs. 3.68-3.69.
+            eta = r_v / (r_b * r_a) ** 0.5
+            effective = r_b * eta * coth(eta)
+        else:
+            raise NotImplementedError(f'Boundary Condition: "{boundary}" not implemented.')
+        return r_b, r_a, effective
 
     def calc_direct_coupling_resistance(self, m_dot: float, temp: float) -> tuple[float, float]:
         """
@@ -118,8 +170,7 @@ class SingleUBorehole(UTube):
         :return: direct coupling resistance ``R_1-2`` and local borehole resistance
                  ``R_b``, both in K/(W/m)
         """
-        r_a = self.calc_total_internal_bh_resistance(m_dot, temp)
-        r_b = self.calc_local_bh_resistance(m_dot, temp)
+        r_b, r_a = self._multipole_resistances(self.update_beta(m_dot, temp))
 
         return self.direct_coupling(r_a, r_b), r_b
 
@@ -140,17 +191,7 @@ class SingleUBorehole(UTube):
         :return: local borehole resistance ``R_b``, K/(W/m)
         """
         beta = self.update_beta(m_dot, temp)
-
-        final_term_1 = log(self.theta_2 / (2 * self.theta_1 * (1 - self.theta_1**4) ** self.sigma))
-
-        factor = self._multipole_factor(beta)
-        term_2_num = factor * (1 - (4 * self.sigma * self.theta_1**4) / (1 - self.theta_1**4)) ** 2
-        term_2_den = 1 + factor * (1 + (16 * self.sigma * self.theta_1**4) / (1 - self.theta_1**4) ** 2)
-        final_term_2 = term_2_num / term_2_den
-
-        # Javed and Spitler (2017), Eq. 13: first-order local resistance R_b.
-        resist_bh_ave = (1 / (4 * pi * self.grout_conductivity)) * (beta + final_term_1 - final_term_2)
-        return resist_bh_ave
+        return self._local_resistance(beta, self._multipole_factor(beta))
 
     def calc_total_internal_bh_resistance(self, m_dot: float, temp: float) -> float:
         """
@@ -164,21 +205,7 @@ class SingleUBorehole(UTube):
         :return: total internal resistance ``R_a``, K/(W/m)
         """
         beta = self.update_beta(m_dot, temp)
-
-        term_1_num = (1 + self.theta_1**2) ** self.sigma
-        term_1_den = self.theta_3 * (1 - self.theta_1**2) ** self.sigma
-        final_term_1 = log(term_1_num / term_1_den)
-
-        factor = self._multipole_factor(beta)
-        term_2_num = factor * (1 - self.theta_1**4 + 4 * self.sigma * self.theta_1**2) ** 2
-        term_2_den = (1 - factor) * (1 - self.theta_1**4) ** 2
-        term_2_den += 8 * factor * self.sigma * self.theta_1**2 * (1 + self.theta_1**4)
-        final_term_2 = term_2_num / term_2_den
-
-        # Javed and Spitler (2017), Eq. 26: first-order total internal resistance R_a.
-        resist_bh_total_internal = 1 / (pi * self.grout_conductivity) * (beta + final_term_1 - final_term_2)
-
-        return resist_bh_total_internal
+        return self._internal_resistance(beta, self._multipole_factor(beta))
 
     def calc_grout_resistance(self, m_dot: float, temp: float) -> float:
         """
@@ -212,16 +239,10 @@ class SingleUBorehole(UTube):
         :return: effective borehole resistance ``R_b*`` under UHF, K/(W/m)
         """
 
-        r_a = self.calc_total_internal_bh_resistance(m_dot, temp)
-        r_b = self.calc_local_bh_resistance(m_dot, temp)
-
-        pt_1 = 1 / (3 * r_a)
-        pt_2 = (self.bh_length / (self.fluid.cp(temp) * m_dot)) ** 2
-        resist_short_circuiting = pt_1 * pt_2
-
-        # Javed and Spitler (2016), Eq. 3.67: R_b* = R_b + R_v^2 / (3 R_a).
-        resist_bh_effective_uhf = r_b + resist_short_circuiting
-        return resist_bh_effective_uhf
+        r_p = self.calc_fluid_pipe_resist(m_dot, temp)
+        r_v = self.bh_length / (m_dot * self.fluid.cp(temp))
+        _, _, effective = self._resistances_from_pipe(r_p, r_v, BoundaryCondition.UNIFORM_HEAT_FLUX)
+        return effective
 
     def calc_effective_bh_resistance_ubwt(self, m_dot: float, temp: float) -> float:
         """
@@ -236,15 +257,7 @@ class SingleUBorehole(UTube):
         :return: effective borehole resistance ``R_b*`` under UBWT, K/(W/m)
         """
 
-        r_a = self.calc_total_internal_bh_resistance(m_dot, temp)
-        r_b = self.calc_local_bh_resistance(m_dot, temp)
-        # Javed and Spitler (2016), Eq. 3.69: R_v = H / (m_dot c_p).
+        r_p = self.calc_fluid_pipe_resist(m_dot, temp)
         r_v = self.bh_length / (m_dot * self.fluid.cp(temp))
-
-        # Javed and Spitler (2016), Eqs. 3.12-3.14 and 3.69: eta = R_v / sqrt(R_b R_a).
-        eta = r_v / (r_b * r_a) ** 0.5
-
-        # Javed and Spitler (2016), Eq. 3.68: R_b* = R_b eta coth(eta).
-        resist_bh_effective_ubwt = r_b * eta * coth(eta)
-
-        return resist_bh_effective_ubwt
+        _, _, effective = self._resistances_from_pipe(r_p, r_v, BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP)
+        return effective

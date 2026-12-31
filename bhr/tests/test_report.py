@@ -2,6 +2,7 @@ import json
 from dataclasses import asdict
 from math import inf, nextafter
 from pathlib import Path
+from unittest.mock import patch
 
 import pytest
 from scp import get_fluid
@@ -107,6 +108,24 @@ def test_report(filename, arrangement, uhf, ubwt, boundary):
                 assert report.network.internal == bh._bh.calc_total_internal_bh_resistance(flow, temperature)
 
 
+@pytest.mark.parametrize("boundary", ["uniform_heat_flux", "uniform_borehole_wall_temp"])
+def test_single_u_reuses_pipe_and_multipole_calculations(boundary):
+    inputs = json.loads((EXAMPLES / "single-u.json").read_text())
+    bh = Borehole()
+    bh.init_from_dict(inputs | {"boundary_condition": boundary})
+    model = bh._bh
+    for calculate in (bh.calc_bh_resist, bh.calc_resistance_report, model.calc_direct_coupling_resistance):
+        with (
+            patch.object(model, "calc_conv_resist", wraps=model.calc_conv_resist) as convection,
+            patch.object(model, "calc_cond_resist", wraps=model.calc_cond_resist) as conduction,
+            patch.object(model, "_multipole_factor", wraps=model._multipole_factor) as factor,
+        ):
+            calculate(0.5, 20)
+            convection.assert_called_once_with(0.5, 20)
+            conduction.assert_called_once_with()
+            factor.assert_called_once()
+
+
 @pytest.mark.parametrize(
     ("boundary", "effective"),
     [("uniform_heat_flux", 0.1088916205510458), ("uniform_borehole_wall_temp", 0.1087549836246332)],
@@ -154,12 +173,25 @@ def test_report_requires_initialized_borehole():
         Borehole().calc_resistance_report(0.5, 20)
 
 
-def test_report_tracks_replacement_fluid():
+@pytest.mark.parametrize("filename", ["single-u.json"])
+def test_report_rejects_invalid_boundary(filename):
     borehole = Borehole()
-    borehole.init_from_dict(json.loads((EXAMPLES / "single-u.json").read_text()))
+    borehole.init_from_dict(json.loads((EXAMPLES / filename).read_text()))
+    borehole._boundary_condition = None
+    with pytest.raises(NotImplementedError, match="Boundary Condition"):
+        borehole.calc_resistance_report(0.5, 20)
+
+
+@pytest.mark.parametrize(("filename", "circuit_flow"), [("single-u.json", 0.5)])
+def test_report_tracks_replacement_fluid(filename, circuit_flow):
+    borehole = Borehole()
+    borehole.init_from_dict(json.loads((EXAMPLES / filename).read_text()))
     initial = borehole.calc_resistance_report(0.5, 20)
     borehole.set_fluid(get_fluid("user_defined", viscosity=0.002, density=1050, specific_heat=3200, conductivity=0.42))
     updated = borehole.calc_resistance_report(0.5, 20)
-    assert updated.network.flow_parameter == 200 / (0.5 * 3200)
+    assert updated.network.flow_parameter == 200 / (circuit_flow * 3200)
+    assert updated.totals.effective == borehole.calc_bh_resist(0.5, 20)
+    assert updated.totals.local != initial.totals.local
+    assert updated.network.internal != initial.network.internal
     assert initial.contributions.convection != updated.contributions.convection
     assert initial.hydraulics != updated.hydraulics

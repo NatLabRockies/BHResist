@@ -259,8 +259,7 @@ def test_text_wall_temperature(monkeypatch, capsys):
 
 
 def test_undefined_coupling(monkeypatch, capsys):
-    monkeypatch.setattr(SingleUBorehole, "calc_local_bh_resistance", lambda *_: 0.1)
-    monkeypatch.setattr(SingleUBorehole, "calc_total_internal_bh_resistance", lambda *_: 0.4)
+    monkeypatch.setattr(SingleUBorehole, "_multipole_resistances", lambda *_: (0.1, 0.4))
     assert main(["report", str(EXAMPLES / "single-u.json"), *POINT, "--format", "json"]) == 0
     captured = capsys.readouterr()
     assert "undefined" in captured.err
