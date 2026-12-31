@@ -40,13 +40,7 @@ Use meters for lengths, W/(m·K) for conductivities, and a fraction for fluid co
 
 ## Command line
 
-The command-line interface and series double U-tube model were added after the PyPI release `0.4.0`. To use either, install from source.
-
-```sh
-git clone https://github.com/NatLabRockies/BHResist.git
-cd BHResist
-python -m pip install .
-```
+Installing BHResist 0.5.0 or later from PyPI also installs the `bhresist` command.
 
 Export editable JSON files and run the same single U-tube example.
 

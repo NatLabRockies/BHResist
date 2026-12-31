@@ -105,9 +105,8 @@ take the flow through one circuit. Pass half the total flow to
 Series double U-tube
 --------------------
 
-Use a :ref:`source installation <source-install>` and set
-``flow_configuration="SERIES"``. Flow travels down A, up B, across the
-top to C, then down C and up D. Series U-tubes require
+Set ``flow_configuration="SERIES"``. Flow travels down A, up B, across
+the top to C, then down C and up D. Series U-tubes require
 ``boundary_condition="UNIFORM_BOREHOLE_WALL_TEMP"``. The default uniform
 heat flux condition raises ``NotImplementedError``.
 
@@ -197,7 +196,6 @@ Coaxial
 Resistance breakdown
 --------------------
 
-Use a :ref:`source installation <source-install>` for detailed reports.
 First export the example files from your working directory. Skip this
 step if you already have ``examples/double-u.json``.
 
