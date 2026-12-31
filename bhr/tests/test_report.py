@@ -1,5 +1,6 @@
 import json
 from dataclasses import asdict
+from math import inf, nextafter
 from pathlib import Path
 
 import pytest
@@ -104,6 +105,24 @@ def test_report(filename, arrangement, uhf, ubwt, boundary):
                 assert report.network.leg_to_wall == 2 * report.totals.local
                 assert report.network.direct_coupling == bh._bh.calc_direct_coupling_resistance(flow, temperature)[0]
                 assert report.network.internal == bh._bh.calc_total_internal_bh_resistance(flow, temperature)
+
+
+@pytest.mark.parametrize(
+    ("boundary", "effective"),
+    [("uniform_heat_flux", 0.1088916205510458), ("uniform_borehole_wall_temp", 0.1087549836246332)],
+)
+def test_single_u_report_continuous_at_unit_beta(boundary, effective):
+    inputs = json.loads((EXAMPLES / "single-u.json").read_text())
+    inputs["boundary_condition"] = boundary
+    # The example reaches beta = 1 at this grout conductivity for 0.5 kg/s and 20 °C.
+    k_g = 1.8752521120227976
+    for conductivity in (nextafter(k_g, 0.0), k_g, nextafter(k_g, inf)):
+        bh = Borehole()
+        bh.init_from_dict(inputs | {"grout_conductivity": conductivity})
+        report = bh.calc_resistance_report(0.5, 20)
+        assert report.totals.local == pytest.approx(0.1005071344771769, abs=1e-12)
+        assert report.network.internal == pytest.approx(0.4022180914892605, abs=1e-12)
+        assert report.totals.effective == pytest.approx(effective, abs=1e-12)
 
 
 @pytest.mark.parametrize(

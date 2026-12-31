@@ -1,4 +1,6 @@
+from math import log, pi
 from unittest import TestCase
+from unittest.mock import patch
 
 from bhr.single_u_borehole import SingleUBorehole
 
@@ -27,6 +29,15 @@ class TestSingleUBorehole(TestCase):
         bh = SingleUBorehole(**self.inputs)
         bh.update_beta(m_dot=0.5, temp=20)
         self.assertAlmostEqual(bh.pipe_resist, 0.05, delta=0.00001)
+
+    def test_resistances_at_unit_beta(self):
+        # Equal grout and soil conductivities give sigma = 0. At beta = 1 both
+        # first-order corrections vanish, leaving only the logarithms and beta.
+        bh = SingleUBorehole(**(self.inputs | {"grout_conductivity": 1.0, "soil_conductivity": 1.0}))
+        with patch.object(bh, "calc_fluid_pipe_resist", return_value=1 / (2 * pi)):
+            self.assertEqual(bh.update_beta(0.5, 20), 1.0)
+            self.assertAlmostEqual(bh.calc_local_bh_resistance(0.5, 20), (1 + log(4.5)) / (4 * pi), places=14)
+            self.assertAlmostEqual(bh.calc_total_internal_bh_resistance(0.5, 20), (1 + log(2)) / pi, places=14)
 
     def test_calc_internal_and_grout_resistance(self):
         bh = SingleUBorehole(**self.inputs)

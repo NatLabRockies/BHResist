@@ -97,6 +97,13 @@ class SingleUBorehole(UTube):
 
         return beta
 
+    def _multipole_factor(self, beta: float) -> float:
+        """Return b1 * theta_3**2, shared by the first-order terms in Eqs. 13 and 26."""
+        # Scale each correction's numerator and denominator by b1 so the
+        # correction vanishes at beta = 1 without dividing by 1 - beta.
+        b1 = (1 - beta) / (1 + beta)
+        return b1 * self.theta_3**2
+
     def calc_direct_coupling_resistance(self, m_dot: float, temp: float) -> tuple[float, float]:
         """
         Calculates the direct fluid-to-fluid branch in the symmetric delta network.
@@ -136,10 +143,9 @@ class SingleUBorehole(UTube):
 
         final_term_1 = log(self.theta_2 / (2 * self.theta_1 * (1 - self.theta_1**4) ** self.sigma))
 
-        term_2_num = self.theta_3**2 * (1 - (4 * self.sigma * self.theta_1**4) / (1 - self.theta_1**4)) ** 2
-        term_2_den_pt_1 = (1 + beta) / (1 - beta)
-        term_2_den_pt_2 = self.theta_3**2 * (1 + (16 * self.sigma * self.theta_1**4) / (1 - self.theta_1**4) ** 2)
-        term_2_den = term_2_den_pt_1 + term_2_den_pt_2
+        factor = self._multipole_factor(beta)
+        term_2_num = factor * (1 - (4 * self.sigma * self.theta_1**4) / (1 - self.theta_1**4)) ** 2
+        term_2_den = 1 + factor * (1 + (16 * self.sigma * self.theta_1**4) / (1 - self.theta_1**4) ** 2)
         final_term_2 = term_2_num / term_2_den
 
         # Javed and Spitler (2017), Eq. 13: first-order local resistance R_b.
@@ -163,11 +169,10 @@ class SingleUBorehole(UTube):
         term_1_den = self.theta_3 * (1 - self.theta_1**2) ** self.sigma
         final_term_1 = log(term_1_num / term_1_den)
 
-        term_2_num = self.theta_3**2 * (1 - self.theta_1**4 + 4 * self.sigma * self.theta_1**2) ** 2
-        term_2_den_pt_1 = (1 + beta) / (1 - beta) * (1 - self.theta_1**4) ** 2
-        term_2_den_pt_2 = self.theta_3**2 * (1 - self.theta_1**4) ** 2
-        term_2_den_pt_3 = 8 * self.sigma * self.theta_1**2 * self.theta_3**2 * (1 + self.theta_1**4)
-        term_2_den = term_2_den_pt_1 - term_2_den_pt_2 + term_2_den_pt_3
+        factor = self._multipole_factor(beta)
+        term_2_num = factor * (1 - self.theta_1**4 + 4 * self.sigma * self.theta_1**2) ** 2
+        term_2_den = (1 - factor) * (1 - self.theta_1**4) ** 2
+        term_2_den += 8 * factor * self.sigma * self.theta_1**2 * (1 + self.theta_1**4)
         final_term_2 = term_2_num / term_2_den
 
         # Javed and Spitler (2017), Eq. 26: first-order total internal resistance R_a.
