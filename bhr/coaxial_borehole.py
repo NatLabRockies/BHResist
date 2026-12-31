@@ -2,6 +2,7 @@ from math import log, pi
 
 from scp.base_fluid import BaseFluid
 
+from bhr.enums import BoundaryCondition
 from bhr.fluid import resolve_fluid
 from bhr.geometry import (
     validate_annulus,
@@ -91,9 +92,19 @@ class Coaxial:
             fluid=self.fluid,
         )
 
-        validate_annulus(self.inner_pipe.pipe_outer_diameter, self.outer_pipe.pipe_inner_diameter)
-        self.annular_hydraulic_diameter = self.outer_pipe.pipe_inner_diameter - self.inner_pipe.pipe_outer_diameter
-        self.annular_wetted_perimeter = pi * (self.outer_pipe.pipe_inner_diameter + self.inner_pipe.pipe_outer_diameter)
+        inner = self.inner_pipe.pipe_outer_diameter
+        outer = self.outer_pipe.pipe_inner_diameter
+        validate_annulus(inner, outer)
+        self.annular_hydraulic_diameter = outer - inner
+        self.annular_wetted_perimeter = pi * (outer + inner)
+        self._annular_area = self.annular_wetted_perimeter * self.annular_hydraulic_diameter / 4
+        self._annular_reynolds_factor = _annulus_reynolds_factor(inner, outer)
+
+        # Both laminar Nusselt numbers depend only on the annulus diameter ratio.
+        ratio = inner / outer
+        self._laminar_nusselt = (3.66 + 1.2 * ratio**-0.8, 3.66 + 1.2 * ratio**0.5)
+        self._pipe_conduction = (self.inner_pipe.calc_cond_resist(), self.outer_pipe.calc_cond_resist())
+        self._grout_resistance = log(borehole_diameter / outer_pipe_outer_diameter) / (2 * pi * grout_conductivity)
 
     def set_fluid(self, fluid: BaseFluid) -> None:
         """
@@ -143,12 +154,10 @@ class Coaxial:
         re = self.re_annulus(m_dot, temp)
         if re == 0:
             return 0.0
-        factor = _annulus_reynolds_factor(self.inner_pipe.pipe_outer_diameter, self.outer_pipe.pipe_inner_diameter)
-        friction = self.outer_pipe.friction_factor(re * factor)
+        friction = self.outer_pipe.friction_factor(re * self._annular_reynolds_factor)
         diameter = self.annular_hydraulic_diameter
-        area = self.annular_wetted_perimeter * diameter / 4
         density = self.fluid.density(temp)
-        velocity = m_dot / (density * area)
+        velocity = m_dot / (density * self._annular_area)
         return friction * (self.length / diameter) * density * velocity**2 / 2
 
     def laminar_nusselt_annulus(self):
@@ -161,10 +170,7 @@ class Coaxial:
         :return: nu_ii: Laminar Nusselt number for inner surface of annulus pipe
         :return: nu_oo: Laminar Nusselt number for outer annulus pipe surface
         """
-        nu_ii = 3.66 + 1.2 * (self.inner_pipe.pipe_outer_diameter / self.outer_pipe.pipe_inner_diameter) ** -0.8
-        nu_oo = 3.66 + 1.2 * (self.inner_pipe.pipe_outer_diameter / self.outer_pipe.pipe_inner_diameter) ** 0.5
-
-        return nu_ii, nu_oo
+        return self._laminar_nusselt
 
     def turbulent_nusselt_annulus(self, re, temp):
         """
@@ -230,12 +236,12 @@ class Coaxial:
             # use this Nusselt number when the flow is fully turbulent
             nu_ii, nu_oo = self.turbulent_nusselt_annulus(re, temp)
 
+        conductivity = self.fluid.k(temp)
         r_conv_outside_inner_pipe = self.annular_hydraulic_diameter / (
-            nu_ii * self.fluid.k(temp) * self.inner_pipe.pipe_outer_diameter * pi
+            nu_ii * conductivity * self.inner_pipe.pipe_outer_diameter * pi
         )
-
         r_conv_inside_outer_pipe = self.annular_hydraulic_diameter / (
-            nu_oo * self.fluid.k(temp) * self.outer_pipe.pipe_inner_diameter * pi
+            nu_oo * conductivity * self.outer_pipe.pipe_inner_diameter * pi
         )
 
         return r_conv_outside_inner_pipe, r_conv_inside_outer_pipe
@@ -256,22 +262,37 @@ class Coaxial:
                  in K/(W/m)
 
         """
-        branches = self.calc_branches(m_dot, temp)
-        return [branches.series, branches.internal, branches.local]
+        internal, local = self._branch_resistances(m_dot, temp)
+        return [internal + local, internal, local]
+
+    def _branch_terms(self, m_dot: float, temp: float) -> tuple[tuple[float, float, float], tuple[float, float, float]]:
+        """Group the terms of Grundmann (2016), Eqs. 4.4 and 4.5, by internal and local branch."""
+        inner_cond, outer_cond = self.calc_cond_resist()
+        annulus_inner, annulus_outer = self.calc_conv_resist_annulus(m_dot, temp)
+        internal = (self.inner_pipe.calc_conv_resist(m_dot, temp), inner_cond, annulus_inner)
+        local = (annulus_outer, outer_cond, self._grout_resistance)
+        return internal, local
+
+    def _branch_resistances(self, m_dot: float, temp: float) -> tuple[float, float]:
+        internal, local = self._branch_terms(m_dot, temp)
+        return sum(internal), sum(local)
 
     def calc_branches(self, m_dot: float, temp: float) -> CoaxialBranches:
         """Return the terms of Grundmann (2016), Equations 4.4 and 4.5, in m·K/W."""
-        inner_cond, outer_cond = self.calc_cond_resist()
-        annulus_inner, annulus_outer = self.calc_conv_resist_annulus(m_dot, temp)
-        return CoaxialBranches(
-            inner_fluid_convection=self.inner_pipe.calc_conv_resist(m_dot, temp),
-            inner_pipe_conduction=inner_cond,
-            annulus_inner_convection=annulus_inner,
-            annulus_outer_convection=annulus_outer,
-            outer_pipe_conduction=outer_cond,
-            grout=log(self.borehole_diameter / self.outer_pipe.pipe_outer_diameter)
-            / (2 * pi * self.grout_conductivity),
-        )
+        internal, local = self._branch_terms(m_dot, temp)
+        return CoaxialBranches(*internal, *local)
+
+    @staticmethod
+    def _effective_resistance(r_b: float, r_a: float, r_v: float, boundary: BoundaryCondition) -> float:
+        """Apply the boundary condition to the local and internal branch totals."""
+        if boundary == BoundaryCondition.UNIFORM_HEAT_FLUX:
+            # Grundmann (2016), Eq. 4.33.
+            return r_b + 1 / (3 * r_a) * r_v**2
+        if boundary == BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP:
+            # Grundmann (2016), Eqs. 4.28-4.29.
+            eta = r_v / (2 * r_b) * (1 + 4 * r_b / r_a) ** 0.5
+            return r_b * eta * coth(eta)
+        raise NotImplementedError(f'Boundary Condition: "{boundary}" not implemented.')
 
     def calc_effective_bh_resistance_uhf(self, m_dot, temp):
         """
@@ -286,12 +307,9 @@ class Coaxial:
                  uniform heat flux boundary condition, K/(W/m)
         """
 
-        _, r_a, r_b = self.calc_local_bh_resistance(m_dot, temp)
-        r_v = self.length / (m_dot * self.fluid.cp(temp))  # K/(W/m)
-        # Grundmann (2016), Eq. 4.33: R_b* = R_b + R_v^2 / (3 R_a).
-        effective_bhr_uhf = r_b + 1 / (3 * r_a) * r_v**2
-
-        return effective_bhr_uhf
+        r_a, r_b = self._branch_resistances(m_dot, temp)
+        r_v = self.length / (m_dot * self.fluid.cp(temp))
+        return self._effective_resistance(r_b, r_a, r_v, BoundaryCondition.UNIFORM_HEAT_FLUX)
 
     def calc_effective_bh_resistance_ubwt(self, m_dot, temp):
         """
@@ -306,22 +324,16 @@ class Coaxial:
                  uniform borehole wall temperature boundary condition, K/(W/m)
         """
 
-        _, r_a, r_b = self.calc_local_bh_resistance(m_dot, temp)
-        r_v = self.length / (m_dot * self.fluid.cp(temp))  # K/(W/m)
-        # Grundmann (2016), Eq. 4.29: eta accounts for axial fluid-temperature variation.
-        eta = r_v / (2 * r_b) * (1 + 4 * r_b / r_a) ** (1 / 2)
-
-        # Grundmann (2016), Eq. 4.28: R_b* = R_b eta coth(eta).
-        effective_bhr_ubwt = r_b * eta * coth(eta)
-
-        return effective_bhr_ubwt
+        r_a, r_b = self._branch_resistances(m_dot, temp)
+        r_v = self.length / (m_dot * self.fluid.cp(temp))
+        return self._effective_resistance(r_b, r_a, r_v, BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP)
 
     def calc_cond_resist(self) -> tuple[float, float]:
         """
         Computes the pipe conduction resistance for the inner and outer pipes.
         :return: pipe conduction resistance, K/(W/m)
         """
-        return self.inner_pipe.calc_cond_resist(), self.outer_pipe.calc_cond_resist()
+        return self._pipe_conduction
 
     def calc_conv_resist(self, m_dot, temp) -> tuple[float, float]:
         """

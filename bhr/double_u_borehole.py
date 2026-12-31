@@ -3,7 +3,7 @@ from math import pi, tanh
 
 from scp.base_fluid import BaseFluid
 
-from bhr.enums import DoubleUFlowConfiguration, DoubleUPipeInletArrangement
+from bhr.enums import BoundaryCondition, DoubleUFlowConfiguration, DoubleUPipeInletArrangement
 from bhr.geometry import validate_conductivities, validate_shank_space
 from bhr.u_tube import UTube
 from bhr.utilities import coth, validate_flow_rate
@@ -90,7 +90,6 @@ class DoubleUTube(UTube):
 
         # static parameters
         self.borehole_diameter = borehole_diameter
-        self.grout_conductivity = grout_conductivity
         self.borehole_radius = borehole_diameter / 2  # radius of borehole (m)
         self.pipe_radius = pipe_outer_diameter / 2  # pipe outer radius (m)
 
@@ -147,9 +146,32 @@ class DoubleUTube(UTube):
         self.ln_d2_d3 = ln(d_2 / d_3)
         self.d_4 = 3 * self.p_c**3 * self.p_b**5 + self.p_c**7 * self.p_b
         self.d_5 = self.p_c * self.p_b**7 + 3 * self.p_c**5 * self.p_b**3
+        self._init_multipole_terms()
 
         # non-static parameters
         self.pipe_resist: float | None = None
+
+    def _init_multipole_terms(self) -> None:
+        """Precompute the terms of Claesson and Javed (2019) that depend only on geometry and materials."""
+        # Eqs. 13-14, local resistance.
+        self._local_scale = 1 / self.eight_pi_kg
+        self._local_grout = self._local_scale * (self.b_2 + self.sigma * self.b_3)
+        self._local_numerator = (3 - 8 * self.sigma * self.p_c**4) ** 2
+        self._local_denominator = 5 + 64 * self.sigma * self.p_c**4 * self.p_b**4
+
+        # Eqs. 18-19, diagonally opposite inlets.
+        self._internal_scale = 2 / self.two_pi_kg
+        self._diagonal_grout = self._internal_scale * (ln(self.c_1) + self.sigma * self.ln_c2_c3)
+        self._diagonal_numerator = (1 + 8 * self.sigma * self.c_4) ** 2
+        self._diagonal_denominator = 3 - 32 * self.sigma * self.c_5
+
+        # Eqs. 22-24, adjacent inlets. The vector is independent of b1.
+        self._adjacent_grout = self._internal_scale * (ln(2 * self.c_1) + self.sigma * self.ln_d2_d3)
+        vector_1 = 1 - 8 * self.sigma * self.p_c**3 * self.p_b
+        vector_2 = 3 + 8 * self.sigma * self.p_c * self.p_b**3
+        self._vector_1_sq = vector_1**2
+        self._vector_2_sq = vector_2**2
+        self._vector_cross = 2 * vector_1 * vector_2
 
     def u_tube_mass_flow(self, m_dot: float) -> float:
         """
@@ -201,12 +223,12 @@ class DoubleUTube(UTube):
         :return: coefficient ``b1``, dimensionless
         """
 
-        pipe_resist = self.calc_fluid_pipe_resist(m_dot_per_u_tube, temperature)
-        self.pipe_resist = pipe_resist
-        beta = 2 * pi * self.grout_conductivity * pipe_resist
-        b1 = (1 - beta) / (1 + beta)  # dimensionless parameter
+        return self._b1_from_pipe_resistance(self.calc_fluid_pipe_resist(m_dot_per_u_tube, temperature))
 
-        return b1
+    def _b1_from_pipe_resistance(self, pipe_resist: float) -> float:
+        self.pipe_resist = pipe_resist
+        beta = self.two_pi_kg * pipe_resist
+        return (1 - beta) / (1 + beta)
 
     def calc_bh_resist_local(self, m_dot_per_u_tube: float, temperature: float) -> float:
         """
@@ -230,15 +252,12 @@ class DoubleUTube(UTube):
         if self.pipe_resist is None:
             raise ValueError("Pipe resistance has not been calculated yet.")
 
-        # --Borehole resistance, 0th order [K/(W/m)]--
-        rb0 = self.pipe_resist / 4 + 1 / self.eight_pi_kg * (self.b_2 + self.sigma * self.b_3)
+        return self._local_resistance(self.pipe_resist, b1)
 
-        # --Borehole resistance, 1st order [K/(W/m)]--
-        borehole_resist_local = rb0 - 1 / self.eight_pi_kg * (
-            b1 * self.p_pc * (3 - 8 * self.sigma * self.p_c**4) ** 2
-        ) / (1 + b1 * self.p_pc * (5 + 64 * self.sigma * self.p_c**4 * self.p_b**4))
-
-        return borehole_resist_local
+    def _local_resistance(self, pipe_resist: float, b1: float) -> float:
+        factor = b1 * self.p_pc
+        rb0 = pipe_resist / 4 + self._local_grout
+        return rb0 - self._local_scale * (factor * self._local_numerator) / (1 + factor * self._local_denominator)
 
     def calc_internal_resist(
         self,
@@ -271,38 +290,56 @@ class DoubleUTube(UTube):
 
         if arrangement is None:
             arrangement = self.pipe_inlet_arrangement
+        return self._internal_resistance(self.pipe_resist, b1, arrangement)
 
+    def _internal_resistance(self, pipe_resist: float, b1: float, arrangement: DoubleUPipeInletArrangement) -> float:
+        factor = b1 * self.p_pc
         if arrangement == DoubleUPipeInletArrangement.DIAGONAL:
-            # Claesson and Javed (2019), Eq. 18: zeroth-order R_a^d.
-            ra0 = 2 * self.pipe_resist + 2 / self.two_pi_kg * (ln(self.c_1) + self.sigma * self.ln_c2_c3)
-
-            # Claesson and Javed (2019), Eq. 19: first-order R_a^d.
-            internal_resist = ra0 - 2 / self.two_pi_kg * (b1 * self.p_pc * (1 + 8 * self.sigma * self.c_4) ** 2) / (
-                1 - b1 * self.p_pc * (3 - 32 * self.sigma * self.c_5)
+            ra0 = 2 * pipe_resist + self._diagonal_grout
+            return ra0 - self._internal_scale * (factor * self._diagonal_numerator) / (
+                1 - factor * self._diagonal_denominator
             )
 
-            return internal_resist
-
-        elif arrangement == DoubleUPipeInletArrangement.ADJACENT:
-            # Claesson and Javed (2019), Eq. 22: zeroth-order R_a^a.
-            ra0 = 2 * self.pipe_resist + 2 / self.two_pi_kg * (ln(2 * self.c_1) + self.sigma * self.ln_d2_d3)
-
-            # Claesson and Javed (2019), Eqs. 23-24: first-order R_a^a.
-            matrix_element_11 = 1 + 16 * b1 * self.sigma * self.p_pc * self.d_4
-            matrix_element_22 = -1 - 16 * b1 * self.sigma * self.p_pc * self.d_5
-            matrix_element_21 = b1 * self.p_pc
-            vector_1 = 1 - 8 * self.sigma * self.p_c**3 * self.p_b
-            vector_2 = 3 + 8 * self.sigma * self.p_c * self.p_b**3
-
-            internal_resist = ra0 + 2 / self.two_pi_kg * b1 * self.p_pc / 2 * (
-                vector_2**2 * matrix_element_11
-                - 2 * vector_1 * vector_2 * matrix_element_21
-                - vector_1**2 * matrix_element_22
-            ) / (matrix_element_11 * matrix_element_22 + matrix_element_21**2)
-
-            return internal_resist
+        if arrangement == DoubleUPipeInletArrangement.ADJACENT:
+            ra0 = 2 * pipe_resist + self._adjacent_grout
+            scale = 16 * b1 * self.sigma * self.p_pc
+            m11 = 1 + scale * self.d_4
+            m22 = -1 - scale * self.d_5
+            # Eq. 24 has m21 = b1 * p_pc and m12 = -m21.
+            numerator = self._vector_2_sq * m11 - self._vector_cross * factor - self._vector_1_sq * m22
+            return ra0 + self._internal_scale * b1 * self.p_pc / 2 * numerator / (m11 * m22 + factor**2)
 
         raise AssertionError("Developer error. Invalid pipe inlet arrangement.")
+
+    def _resistances_from_pipe(
+        self, pipe_resist: float, r_v: float, boundary: BoundaryCondition
+    ) -> tuple[float, float, float | None, float]:
+        """Return local, inlet internal, other internal (series only) and effective resistances."""
+        b1 = self._b1_from_pipe_resistance(pipe_resist)
+        local = self._local_resistance(pipe_resist, b1)
+        internal = self._internal_resistance(pipe_resist, b1, self.pipe_inlet_arrangement)
+
+        parallel = self.flow_configuration == DoubleUFlowConfiguration.PARALLEL
+        if boundary == BoundaryCondition.UNIFORM_HEAT_FLUX and parallel:
+            # Claesson and Javed (2019), Eq. 44, for two identical U-tubes in parallel.
+            return local, internal, None, local + r_v**2 / (6 * internal)
+        if boundary != BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP:
+            raise NotImplementedError(f'Boundary Condition: "{boundary}" not implemented.')
+
+        # Eq. 46 describes wall exchange at the flow through each U-tube.
+        eta = r_v / (2 * local * internal) ** 0.5
+        effective = local * eta * coth(eta)
+        if parallel:
+            return local, internal, None, effective
+
+        # In series the differences of paired leg temperatures also transfer heat between the U-tubes.
+        adjacent_inlets = self.pipe_inlet_arrangement == DoubleUPipeInletArrangement.ADJACENT
+        other = DoubleUPipeInletArrangement.DIAGONAL if adjacent_inlets else DoubleUPipeInletArrangement.ADJACENT
+        other_internal = self._internal_resistance(pipe_resist, b1, other)
+        adjacent = internal if adjacent_inlets else other_internal
+        ratio = (adjacent / other_internal) ** 0.5
+        effective += r_v / 4 * ratio * tanh(2 * r_v / (adjacent * other_internal) ** 0.5)
+        return local, internal, other_internal, effective
 
     def calc_effective_bh_resistance_uhf(self, m_dot: float, temp: float) -> float:
         """
@@ -328,17 +365,7 @@ class DoubleUTube(UTube):
                 "Series double U-tubes support only the uniform borehole wall temperature boundary condition."
             )
 
-        # Claesson and Javed (2019), Eqs. 42-44: the symmetric double U-tube is
-        # two identical U-tubes in parallel; V_f is the flow in one U-tube.
-        m_dot_per_u_tube = m_dot / 2
-        internal_resist = self.calc_internal_resist(m_dot_per_u_tube, temp)
-        borehole_resist_local = self.calc_bh_resist_local(m_dot_per_u_tube, temp)
-        r_v = self.bh_length / (self.fluid.cp(temp) * m_dot_per_u_tube)  # K/(W/m)
-
-        # Claesson and Javed (2019), Eq. 44: R_b* = R_b + R_v^2 / (6 R_a^{d,a}).
-        effective_bhr_uhf = borehole_resist_local + r_v**2 / (6 * internal_resist)
-
-        return effective_bhr_uhf
+        return self._effective_resistance(m_dot, temp, BoundaryCondition.UNIFORM_HEAT_FLUX)
 
     def calc_effective_bh_resistance_ubwt(self, m_dot: float, temp: float) -> float:
         """
@@ -386,50 +413,11 @@ class DoubleUTube(UTube):
                                     boundary condition [K/(W/m)]
         """
 
-        if self.flow_configuration == DoubleUFlowConfiguration.SERIES:
-            return self._calc_series_effective_bh_resistance_ubwt(m_dot, temp)
+        return self._effective_resistance(m_dot, temp, BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP)
 
-        # Claesson and Javed (2019), Eqs. 42 and 46: the symmetric double U-tube
-        # is two identical U-tubes in parallel; V_f is the flow in one U-tube.
-        m_dot_per_u_tube = m_dot / 2
-        internal_resist = self.calc_internal_resist(m_dot_per_u_tube, temp)
-        borehole_resist_local = self.calc_bh_resist_local(m_dot_per_u_tube, temp)
-
-        r_v = self.bh_length / (self.fluid.cp(temp) * m_dot_per_u_tube)  # K/(W/m)
-        # Claesson and Javed (2019), Eq. 46: eta = R_v / sqrt(2 R_b R_a^{d,a}).
-        eta = r_v / (2 * borehole_resist_local * internal_resist) ** 0.5
-
-        # Claesson and Javed (2019), Eq. 46: R_b* = R_b eta coth(eta).
-        effective_bhr_ubwt = borehole_resist_local * eta * coth(eta)
-
-        return effective_bhr_ubwt
-
-    def _calc_series_effective_bh_resistance_ubwt(self, m_dot: float, temp: float) -> float:
-        """
-        Effective borehole resistance of two U-tubes in series; see ``calc_effective_bh_resistance_ubwt``.
-
-        :param m_dot: total borehole mass flow rate, kg/s
-        :param temp: temperature, Celsius
-
-        :return: effective borehole resistance for uniform borehole wall temperature, K/(W/m)
-        """
-
-        borehole_resist_local = self.calc_bh_resist_local(m_dot, temp)
-        internal_adjacent = self.calc_internal_resist(m_dot, temp, DoubleUPipeInletArrangement.ADJACENT)
-        internal_diagonal = self.calc_internal_resist(m_dot, temp, DoubleUPipeInletArrangement.DIAGONAL)
-        if self.pipe_inlet_arrangement == DoubleUPipeInletArrangement.ADJACENT:
-            internal_inlet, internal_other = internal_adjacent, internal_diagonal
-        else:
-            internal_inlet, internal_other = internal_diagonal, internal_adjacent
-
-        r_v = self.bh_length / (self.fluid.cp(temp) * m_dot)  # K/(W/m)
-
-        # Sums of paired leg temperatures: C&J (2019), Eq. 46, with every leg at the total flow.
-        eta = r_v / (2 * borehole_resist_local * internal_inlet) ** 0.5
-        wall_exchange = borehole_resist_local * eta * coth(eta)
-
-        # Differences of paired leg temperatures: heat passing between the two U-tubes.
-        ratio = (internal_adjacent / internal_other) ** 0.5
-        between_u_tubes = r_v / 4 * ratio * tanh(2 * r_v / (internal_adjacent * internal_other) ** 0.5)
-
-        return wall_exchange + between_u_tubes
+    def _effective_resistance(self, m_dot: float, temp: float, boundary: BoundaryCondition) -> float:
+        circuit_flow = self.u_tube_mass_flow(m_dot)
+        pipe_resist = self.calc_fluid_pipe_resist(circuit_flow, temp)
+        r_v = self.bh_length / (circuit_flow * self.fluid.cp(temp))
+        _, _, _, effective = self._resistances_from_pipe(pipe_resist, r_v, boundary)
+        return effective
