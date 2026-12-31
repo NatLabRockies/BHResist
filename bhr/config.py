@@ -1,11 +1,11 @@
 """Read a built-in-fluid borehole configuration for the command line."""
 
 import json
-from math import isfinite
 
 from scp import available_fluids
 
 from bhr.enums import BoreholeType, BoundaryCondition, DoubleUFlowConfiguration, DoubleUPipeInletArrangement
+from bhr.fluid import validate_concentration
 from bhr.geometry import (
     validate_annulus,
     validate_coaxial_fit,
@@ -36,12 +36,6 @@ def _check_fields(data: dict, expected: set[str], prefix: str = "", optional: fr
         raise ValueError(f"Unknown field: {prefix}{key}")
     for key in sorted(expected - data.keys()):
         raise ValueError(f"Missing field: {prefix}{key}")
-
-
-def _number(value: object, field: str) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not isfinite(value):
-        raise ValueError(f"{field} must be a finite number")
-    return value
 
 
 def _check_pipe(geometry: dict, prefix: str, side: str = "") -> None:
@@ -115,11 +109,7 @@ def load_config(source: str) -> dict:
     if fluid not in fluids:
         raise ValueError(f"fluid_type must be one of {', '.join(fluids)}")
     config["fluid_type"] = fluid
-    concentration = _number(config["fluid_concentration"], "fluid_concentration")
-    if not 0 <= concentration <= 0.6:
-        raise ValueError("fluid_concentration must be between 0 and 0.6")
-    if fluid == "water" and concentration:
-        raise ValueError("fluid_concentration must be 0 for water")
+    validate_concentration(fluid, config["fluid_concentration"])
 
     _check_geometry(kind, config[kind], config["borehole_diameter"])
     series = kind == "double_u_tube" and config[kind].get("flow_configuration") == "SERIES"

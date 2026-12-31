@@ -1,11 +1,33 @@
 from math import isfinite, tanh
 
+from scp.base_fluid import BaseFluid
+
 from bhr.enums import BoundaryCondition
+
+
+class OperatingPointError(ValueError):
+    """The requested temperature or flow is outside the model's range."""
+
+
+def is_finite_number(value: float) -> bool:
+    """Reject booleans and values that cannot be represented as finite numbers."""
+    try:
+        return not isinstance(value, bool) and isfinite(value)
+    except (TypeError, OverflowError):
+        return False
+
+
+def validate_operating_point(fluid: BaseFluid, mass_flow_rate: float, temperature: float) -> None:
+    """Check the total flow and fluid temperature before calculating effective resistance."""
+    if not is_finite_number(mass_flow_rate) or mass_flow_rate <= 0:
+        raise OperatingPointError("Total mass flow rate must be finite and positive (kg/s)")
+    if not is_finite_number(temperature) or not fluid.t_min <= temperature <= fluid.t_max:
+        raise OperatingPointError(f"Mean fluid temperature must be between {fluid.t_min} and {fluid.t_max} °C")
 
 
 def validate_flow_rate(name: str, value: float) -> None:
     """Check that a mass or volumetric flow rate is finite and nonnegative."""
-    if not isfinite(value) or value < 0:
+    if not is_finite_number(value) or value < 0:
         raise ValueError(f"{name} must be finite and nonnegative")
 
 

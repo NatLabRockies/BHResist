@@ -13,7 +13,7 @@ from bhr.geometry import (
 )
 from bhr.pipe import Pipe
 from bhr.report import CoaxialBranches
-from bhr.utilities import coth, smoothing_function, validate_flow_rate
+from bhr.utilities import coth, smoothing_function, validate_flow_rate, validate_operating_point
 
 
 def _annulus_reynolds_factor(inner: float, outer: float) -> float:
@@ -61,7 +61,7 @@ class Coaxial:
         :param soil_conductivity: ground thermal conductivity, W/(m-K)
         :param fluid_type: built-in fluid key accepted by scp.get_fluid;
                            omit when passing fluid
-        :param fluid_concentration: antifreeze fraction from 0 to 0.6; ignored for water
+        :param fluid_concentration: antifreeze fraction from 0 to 0.6, zero for water
         :param fluid: existing SecondaryCoolantProps fluid instance, including a
                       user-defined fluid created by scp.get_fluid
         """
@@ -103,8 +103,7 @@ class Coaxial:
         # Both laminar Nusselt numbers depend only on the annulus diameter ratio.
         ratio = inner / outer
         self._laminar_nusselt = (3.66 + 1.2 * ratio**-0.8, 3.66 + 1.2 * ratio**0.5)
-        self._pipe_conduction = (self.inner_pipe.calc_cond_resist(), self.outer_pipe.calc_cond_resist())
-        self._grout_resistance = log(borehole_diameter / outer_pipe_outer_diameter) / (2 * pi * grout_conductivity)
+        self._grout_log_diameter_ratio = log(borehole_diameter / outer_pipe_outer_diameter)
 
     def set_fluid(self, fluid: BaseFluid) -> None:
         """
@@ -270,7 +269,8 @@ class Coaxial:
         inner_cond, outer_cond = self.calc_cond_resist()
         annulus_inner, annulus_outer = self.calc_conv_resist_annulus(m_dot, temp)
         internal = (self.inner_pipe.calc_conv_resist(m_dot, temp), inner_cond, annulus_inner)
-        local = (annulus_outer, outer_cond, self._grout_resistance)
+        grout = self._grout_log_diameter_ratio / (2 * pi * self.grout_conductivity)
+        local = (annulus_outer, outer_cond, grout)
         return internal, local
 
     def _branch_resistances(self, m_dot: float, temp: float) -> tuple[float, float]:
@@ -307,6 +307,7 @@ class Coaxial:
                  uniform heat flux boundary condition, K/(W/m)
         """
 
+        validate_operating_point(self.fluid, m_dot, temp)
         r_a, r_b = self._branch_resistances(m_dot, temp)
         r_v = self.length / (m_dot * self.fluid.cp(temp))
         return self._effective_resistance(r_b, r_a, r_v, BoundaryCondition.UNIFORM_HEAT_FLUX)
@@ -324,6 +325,7 @@ class Coaxial:
                  uniform borehole wall temperature boundary condition, K/(W/m)
         """
 
+        validate_operating_point(self.fluid, m_dot, temp)
         r_a, r_b = self._branch_resistances(m_dot, temp)
         r_v = self.length / (m_dot * self.fluid.cp(temp))
         return self._effective_resistance(r_b, r_a, r_v, BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP)
@@ -333,7 +335,7 @@ class Coaxial:
         Computes the pipe conduction resistance for the inner and outer pipes.
         :return: pipe conduction resistance, K/(W/m)
         """
-        return self._pipe_conduction
+        return self.inner_pipe.calc_cond_resist(), self.outer_pipe.calc_cond_resist()
 
     def calc_conv_resist(self, m_dot, temp) -> tuple[float, float]:
         """

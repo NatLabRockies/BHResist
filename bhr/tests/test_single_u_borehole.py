@@ -55,11 +55,16 @@ class TestSingleUBorehole(TestCase):
         self.assertAlmostEqual(bh.calc_total_internal_bh_resistance(flow_rate, temperature), 0.17456, delta=tolerance)
         self.assertAlmostEqual(bh.calc_grout_resistance(flow_rate, temperature), 0.03373, delta=tolerance)
 
-    def test_grout_resistance_requires_calculated_pipe_resistance(self):
+    def test_grout_resistance_is_independent_of_prior_calls(self):
         bh = SingleUBorehole(**self.inputs)
-
-        with self.assertRaisesRegex(ValueError, "Pipe resistance has not been calculated"):
-            bh.calc_grout_resistance(m_dot=0.5, temp=20)
+        for flow, temp in [(0.5, 20), (0.02, 5), (0.5, 20)]:
+            reference = SingleUBorehole(**self.inputs)
+            pipe = reference.calc_fluid_pipe_resist(flow, temp)
+            expected = reference.calc_local_bh_resistance(flow, temp) - pipe / 2
+            with patch.object(bh, "calc_fluid_pipe_resist", wraps=bh.calc_fluid_pipe_resist) as calculate:
+                self.assertEqual(bh.calc_grout_resistance(flow, temp), expected)
+                calculate.assert_called_once_with(flow, temp)
+            self.assertEqual(bh.pipe_resist, pipe)
 
     def test_calc_effective_bh_resistance_uhf(self):
         bh = SingleUBorehole(**self.inputs)

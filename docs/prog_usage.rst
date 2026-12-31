@@ -7,11 +7,16 @@ supported borehole configuration, then call
 flow rate and mean fluid temperature. The result is the effective borehole
 resistance, :math:`R_b^*`, in m·K/W.
 
+Effective resistance and resistance reports require a finite, positive mass
+flow rate and a temperature within the fluid's property range, including
+both endpoints. An invalid operating point raises ``OperatingPointError``,
+a subclass of ``ValueError``. Pressure loss accepts zero flow and returns
+zero. Negative or nonfinite flow rates raise ``ValueError``.
+
 Reuse the initialized borehole when varying flow rate or temperature. To change
 the fluid, call :meth:`~bhr.borehole.Borehole.set_fluid`. Reinitialize the
-borehole when changing its geometry or the thermal conductivity of the pipe,
-grout, or soil. BHResist precomputes terms that depend on these inputs during
-initialization.
+borehole when changing its geometry or the grout or soil conductivity of a
+U-tube. BHResist precomputes terms that depend on these inputs during initialization.
 
 The default boundary condition is ``"UNIFORM_HEAT_FLUX"``. Set
 ``boundary_condition="UNIFORM_BOREHOLE_WALL_TEMP"`` during initialization
@@ -250,6 +255,11 @@ built-in fluid with the ``fluid_type`` and ``fluid_concentration`` initializer
 arguments. The canonical keys are ``"water"``, ``"ethyl_alcohol"``,
 ``"ethylene_glycol"``, ``"methyl_alcohol"``, and ``"propylene_glycol"``.
 Compact uppercase names accepted by earlier BHResist versions remain supported.
+
+Use a concentration fraction between 0 and 0.6 inclusive. For example, pass
+``0.20`` for a 20% mixture. For water, omit ``fluid_concentration`` or set
+it to zero. Invalid concentrations raise ``ValueError`` before BHResist
+constructs the fluid.
 
 SecondaryCoolantProps can also construct a user-defined fluid. Viscosity,
 specific heat, density, and conductivity are required. Each may be a constant

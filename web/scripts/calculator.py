@@ -5,16 +5,8 @@ from math import isfinite
 
 from bhr.borehole import Borehole
 from bhr.cli import _render
-from bhr.config import _number, load_config
+from bhr.config import load_config
 from bhr.fluid import resolve_fluid
-
-
-def _check_concentration(fluid_type: str | None, concentration: object) -> None:
-    """Apply the load_config rules, since SecondaryCoolantProps clamps out-of-range concentrations."""
-    if not 0 <= _number(concentration, "fluid_concentration") <= 0.6:
-        raise ValueError("fluid_concentration must be between 0 and 0.6")
-    if fluid_type == "water" and concentration:
-        raise ValueError("fluid_concentration must be 0 for water")
 
 
 def calculate(
@@ -34,7 +26,6 @@ def calculate(
     try:
         if source is None:
             config = None
-            _check_concentration(fluid_type, concentration)
         else:
             config = load_config(source)
             inputs = config.copy()
