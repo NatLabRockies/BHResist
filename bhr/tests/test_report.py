@@ -152,6 +152,25 @@ def test_double_u_reuses_pipe_and_multipole_calculations(configuration, boundary
             b1.assert_called_once_with(model.pipe_resist)
 
 
+@pytest.mark.parametrize("boundary", ["uniform_heat_flux", "uniform_borehole_wall_temp"])
+def test_coaxial_evaluates_each_passage_once(boundary):
+    inputs = json.loads((EXAMPLES / "coaxial.json").read_text())
+    bh = Borehole()
+    bh.init_from_dict(inputs | {"boundary_condition": boundary})
+    model = bh._bh
+    pipe = model.inner_pipe
+    for calculate, expected_branches in ((bh.calc_bh_resist, 0), (bh.calc_resistance_report, 1)):
+        with (
+            patch.object(pipe, "calc_conv_resist", wraps=pipe.calc_conv_resist) as inner,
+            patch.object(model, "calc_conv_resist_annulus", wraps=model.calc_conv_resist_annulus) as annulus,
+            patch.object(model, "calc_branches", wraps=model.calc_branches) as branches,
+        ):
+            calculate(0.5, 20)
+            inner.assert_called_once_with(0.5, 20)
+            annulus.assert_called_once_with(0.5, 20)
+            assert branches.call_count == expected_branches
+
+
 @pytest.mark.parametrize(
     ("boundary", "effective"),
     [("uniform_heat_flux", 0.1088916205510458), ("uniform_borehole_wall_temp", 0.1087549836246332)],
@@ -199,7 +218,7 @@ def test_report_requires_initialized_borehole():
         Borehole().calc_resistance_report(0.5, 20)
 
 
-@pytest.mark.parametrize("filename", ["single-u.json", "double-u.json"])
+@pytest.mark.parametrize("filename", ["single-u.json", "double-u.json", "coaxial.json"])
 def test_report_rejects_invalid_boundary(filename):
     borehole = Borehole()
     borehole.init_from_dict(json.loads((EXAMPLES / filename).read_text()))
@@ -209,7 +228,7 @@ def test_report_rejects_invalid_boundary(filename):
 
 
 @pytest.mark.parametrize(
-    ("filename", "circuit_flow"), [("single-u.json", 0.5), ("double-u.json", 0.25)]
+    ("filename", "circuit_flow"), [("single-u.json", 0.5), ("double-u.json", 0.25), ("coaxial.json", 0.5)]
 )
 def test_report_tracks_replacement_fluid(filename, circuit_flow):
     borehole = Borehole()

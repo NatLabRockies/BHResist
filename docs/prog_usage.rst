@@ -7,6 +7,12 @@ supported borehole configuration, then call
 flow rate and mean fluid temperature. The result is the effective borehole
 resistance, :math:`R_b^*`, in m·K/W.
 
+Reuse the initialized borehole when varying flow rate or temperature. To change
+the fluid, call :meth:`~bhr.borehole.Borehole.set_fluid`. Reinitialize the
+borehole when changing its geometry or the thermal conductivity of the pipe,
+grout, or soil. BHResist precomputes terms that depend on these inputs during
+initialization.
+
 The default boundary condition is ``"UNIFORM_HEAT_FLUX"``. Set
 ``boundary_condition="UNIFORM_BOREHOLE_WALL_TEMP"`` during initialization
 to use the uniform borehole-wall-temperature formulation.

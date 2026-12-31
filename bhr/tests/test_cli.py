@@ -10,6 +10,7 @@ from scp import get_fluid
 
 from bhr.borehole import Borehole
 from bhr.cli import main
+from bhr.coaxial_borehole import Coaxial
 from bhr.config import load_config
 from bhr.single_u_borehole import SingleUBorehole
 
@@ -270,7 +271,7 @@ def test_undefined_coupling(monkeypatch, capsys):
 
 @pytest.mark.parametrize("output_format", ["text", "json"])
 def test_calculation_failure(monkeypatch, capsys, output_format):
-    monkeypatch.setattr(Borehole, "calc_bh_resist", lambda *_: float("inf"))
+    monkeypatch.setattr(Coaxial, "_effective_resistance", lambda *_: float("inf"))
     assert main(["report", str(EXAMPLES / "coaxial.json"), *POINT, "--format", output_format]) == 1
     captured = capsys.readouterr()
     assert not captured.out

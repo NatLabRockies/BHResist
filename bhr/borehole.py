@@ -376,7 +376,6 @@ class Borehole:
         network: Network
         hydraulics: UTubeHydraulics | CoaxialHydraulics
         if isinstance(model, Coaxial):
-            effective = self.calc_bh_resist(mass_flow_rate, temperature)
             hydraulics = CoaxialHydraulics(
                 inner_pipe_reynolds_number=model.inner_pipe.mdot_to_re(circuit_flow, temperature),
                 annulus_reynolds_number=model.re_annulus(circuit_flow, temperature),
@@ -385,7 +384,9 @@ class Borehole:
             )
             coaxial = model.calc_branches(circuit_flow, temperature)
             local = coaxial.local
-            network = CoaxialNetwork(coaxial.internal, r_v)
+            internal = coaxial.internal
+            effective = model._effective_resistance(local, internal, r_v, self._boundary_condition)
+            network = CoaxialNetwork(internal, r_v)
             convection = coaxial.annulus_outer_convection
             conduction = coaxial.outer_pipe_conduction
             grout = coaxial.grout
