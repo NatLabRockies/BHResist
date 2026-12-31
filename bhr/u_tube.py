@@ -1,5 +1,6 @@
 from scp.base_fluid import BaseFluid
 
+from bhr.geometry import validate_leg_spacing, validate_positive
 from bhr.pipe import Pipe
 
 
@@ -16,6 +17,8 @@ class UTube(Pipe):
         *,
         fluid: BaseFluid | None = None,
     ):
+        validate_positive("length", length)
+        validate_leg_spacing(pipe_outer_diameter, shank_space, double=False)
         super().__init__(
             pipe_outer_diameter,
             pipe_dimension_ratio,

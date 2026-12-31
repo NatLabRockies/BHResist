@@ -3,7 +3,13 @@ from math import log, pi
 from scp.base_fluid import BaseFluid
 
 from bhr.fluid import resolve_fluid
-from bhr.geometry import validate_annulus
+from bhr.geometry import (
+    validate_annulus,
+    validate_coaxial_fit,
+    validate_conductivities,
+    validate_pipe,
+    validate_positive,
+)
 from bhr.pipe import Pipe
 from bhr.report import CoaxialBranches
 from bhr.utilities import coth, smoothing_function, validate_flow_rate
@@ -59,6 +65,11 @@ class Coaxial:
                       user-defined fluid created by scp.get_fluid
         """
 
+        validate_positive("length", length)
+        validate_conductivities(grout_conductivity, soil_conductivity)
+        validate_pipe(outer_pipe_outer_diameter, outer_pipe_dimension_ratio, outer_pipe_conductivity, prefix="outer_")
+        validate_pipe(inner_pipe_outer_diameter, inner_pipe_dimension_ratio, inner_pipe_conductivity, prefix="inner_")
+        validate_coaxial_fit(borehole_diameter, outer_pipe_outer_diameter)
         self.borehole_diameter = borehole_diameter
         self.grout_conductivity = grout_conductivity
         self.soil_conductivity = soil_conductivity

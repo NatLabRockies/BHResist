@@ -6,7 +6,14 @@ from math import isfinite
 from scp import available_fluids
 
 from bhr.enums import BoreholeType, BoundaryCondition, DoubleUFlowConfiguration, DoubleUPipeInletArrangement
-from bhr.geometry import validate_annulus, validate_shank_space
+from bhr.geometry import (
+    validate_annulus,
+    validate_coaxial_fit,
+    validate_conductivities,
+    validate_pipe,
+    validate_positive,
+    validate_shank_space,
+)
 from bhr.pipe import Pipe
 
 _COMMON = {"borehole_diameter", "length", "grout_conductivity", "soil_conductivity"}
@@ -37,24 +44,26 @@ def _number(value: object, field: str) -> float:
     return value
 
 
-def _positive_fields(data: dict, fields: set[str], prefix: str = "") -> None:
-    for key in sorted(fields):
-        minimum = 2 if key.endswith("dimension_ratio") else 0
-        if _number(data[key], prefix + key) <= minimum:
-            raise ValueError(f"{prefix}{key} must be greater than {minimum}")
+def _check_pipe(geometry: dict, prefix: str, side: str = "") -> None:
+    validate_pipe(
+        geometry[side + "pipe_outer_diameter"],
+        geometry[side + "pipe_dimension_ratio"],
+        geometry[side + "pipe_conductivity"],
+        prefix=prefix + side,
+    )
 
 
-def _check_geometry(kind: str, geometry: dict, diameter: float) -> None:
+def _check_geometry(kind: str, geometry: dict, borehole_diameter: float) -> None:
     prefix = kind + "."
     if kind == "coaxial":
         fields = {side + key for side in ("inner_", "outer_") for key in _PIPE}
         _check_fields(geometry, fields, prefix)
-        _positive_fields(geometry, fields, prefix)
-        outer = geometry["outer_pipe_outer_diameter"]
-        if outer >= diameter:
-            raise ValueError("outer_pipe_outer_diameter must be smaller than borehole_diameter")
-        outer_id = Pipe.get_inner_dia(outer, geometry["outer_pipe_dimension_ratio"])
-        validate_annulus(geometry["inner_pipe_outer_diameter"], outer_id)
+        _check_pipe(geometry, prefix, "inner_")
+        _check_pipe(geometry, prefix, "outer_")
+        outer_pipe_od = geometry["outer_pipe_outer_diameter"]
+        validate_coaxial_fit(borehole_diameter, outer_pipe_od)
+        outer_pipe_id = Pipe.get_inner_dia(outer_pipe_od, geometry["outer_pipe_dimension_ratio"])
+        validate_annulus(geometry["inner_pipe_outer_diameter"], outer_pipe_id)
         return
 
     double = kind == "double_u_tube"
@@ -63,7 +72,7 @@ def _check_geometry(kind: str, geometry: dict, diameter: float) -> None:
         _check_fields(geometry, numeric | {"pipe_inlet_arrangement"}, prefix, frozenset({"flow_configuration"}))
     else:
         _check_fields(geometry, numeric, prefix)
-    _positive_fields(geometry, numeric, prefix)
+    _check_pipe(geometry, prefix)
     if double:
         arrangement = str(geometry["pipe_inlet_arrangement"]).upper()
         if arrangement not in DoubleUPipeInletArrangement.__members__:
@@ -76,7 +85,7 @@ def _check_geometry(kind: str, geometry: dict, diameter: float) -> None:
                 raise ValueError("flow_configuration must be PARALLEL or SERIES")
             geometry["flow_configuration"] = flow
 
-    validate_shank_space(diameter, geometry["pipe_outer_diameter"], geometry["shank_space"], double=double)
+    validate_shank_space(borehole_diameter, geometry["pipe_outer_diameter"], geometry["shank_space"], double=double)
 
 
 def load_config(source: str) -> dict:
@@ -91,7 +100,8 @@ def load_config(source: str) -> dict:
     config.setdefault("fluid_concentration", 0.0)
     config.setdefault("boundary_condition", "uniform_heat_flux")
     _check_fields(config, _COMMON | {"borehole_type", "boundary_condition", "fluid_type", "fluid_concentration", kind})
-    _positive_fields(config, _COMMON)
+    validate_positive("length", config["length"])
+    validate_conductivities(config["grout_conductivity"], config["soil_conductivity"])
     boundary = str(config["boundary_condition"]).lower()
     if boundary.upper() not in BoundaryCondition.__members__:
         raise ValueError("boundary_condition must be uniform_heat_flux or uniform_borehole_wall_temp")

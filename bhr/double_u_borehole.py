@@ -4,7 +4,7 @@ from math import pi, tanh
 from scp.base_fluid import BaseFluid
 
 from bhr.enums import DoubleUFlowConfiguration, DoubleUPipeInletArrangement
-from bhr.geometry import validate_shank_space
+from bhr.geometry import validate_conductivities, validate_shank_space
 from bhr.u_tube import UTube
 from bhr.utilities import coth, validate_flow_rate
 
@@ -71,6 +71,12 @@ class DoubleUTube(UTube):
                                    Series U-tubes support only uniform borehole wall temperature.
         :raises ValueError: if ``flow_configuration`` is not one of the allowed values
         """
+        try:
+            validate_shank_space(borehole_diameter, pipe_outer_diameter, shank_space, double=True)
+        except ValueError as exc:
+            # Preserve the constructor's existing exception type for invalid leg geometry.
+            raise AssertionError(str(exc)) from exc
+        validate_conductivities(grout_conductivity, soil_conductivity)
         super().__init__(
             pipe_outer_diameter,
             pipe_dimension_ratio,
@@ -119,12 +125,6 @@ class DoubleUTube(UTube):
         self.sigma = (self.grout_conductivity - self.soil_conductivity) / (
             self.grout_conductivity + self.soil_conductivity
         )
-
-        try:
-            validate_shank_space(borehole_diameter, pipe_outer_diameter, shank_space, double=True)
-        except ValueError as exc:
-            # Preserve the constructor's existing exception type.
-            raise AssertionError(str(exc)) from exc
 
         # static parameters - calc_bh_resist_local
         self.p_pc = self.pipe_radius**2 / (4 * self.pipe_centers_radius**2)

@@ -129,6 +129,7 @@ def test_help(command, capsys):
         ("single-u", "fluid_type", "user_defined"),
         ("single-u", "fluid_type", "water"),
         ("single-u", "fluid_concentration", 20),
+        ("single-u", "fluid_concentration", True),
         ("single-u", "soil_conductivity", False),
         ("single-u", "grout_conductivity", 0),
         ("single-u", "length", float("nan")),
@@ -185,7 +186,9 @@ def test_closed_annulus_is_input_error(monkeypatch, capsys):
     assert error.value.code == 2
     captured = capsys.readouterr()
     assert not captured.out
+    assert "inner_pipe_outer_diameter must be smaller than outer_pipe_inner_diameter (0.06 m)" in captured.err
     assert "open annulus" in captured.err
+    assert "shank_space" not in captured.err
 
 
 def test_config_requires_json_objects():

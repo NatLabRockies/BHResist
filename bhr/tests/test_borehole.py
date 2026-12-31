@@ -33,7 +33,7 @@ class TestBorehole(unittest.TestCase):
             pipe_outer_diameter=0.042,
             pipe_dimension_ratio=11,
             length=100,
-            shank_space=0.01,
+            shank_space=0.03,
             pipe_conductivity=0.4,
             grout_conductivity=1.2,
             soil_conductivity=2.5,
@@ -98,6 +98,8 @@ class TestBorehole(unittest.TestCase):
         self.assertEqual(bh.calc_pressure_loss(0.5, 20), pressure_loss)
         with self.assertRaisesRegex(ValueError, "open annulus"):
             bh.init_coaxial_borehole(0.127, 0.114, 17, 0.4, 0.11, 11, 0.4, 200, 1.6, 2.0, "water")
+        with self.assertRaisesRegex(ValueError, "overlap"):
+            bh.init_single_u_borehole(0.14, 0.042, 11, 100, 0.01, 0.4, 1.2, 2.5, "water")
         self.assertEqual(bh.calc_pressure_loss(0.5, 20), pressure_loss)
         self.assertEqual(bh.calc_resistance_report(0.5, 20), report)
 
@@ -120,7 +122,7 @@ class TestBorehole(unittest.TestCase):
             pipe_outer_diameter=0.042,
             pipe_dimension_ratio=11,
             length=100,
-            shank_space=0.01,
+            shank_space=0.03,
             pipe_conductivity=0.4,
             grout_conductivity=1.2,
             soil_conductivity=2.5,
@@ -142,7 +144,7 @@ class TestBorehole(unittest.TestCase):
             pipe_outer_diameter=0.042,
             pipe_dimension_ratio=11,
             length=100,
-            shank_space=0.01,
+            shank_space=0.03,
             pipe_conductivity=0.4,
             grout_conductivity=1.2,
             soil_conductivity=2.5,
@@ -150,7 +152,7 @@ class TestBorehole(unittest.TestCase):
             fluid_concentration=0.2,
         )
 
-        self.assertAlmostEqual(bh.calc_bh_resist(temperature=20, mass_flow_rate=0.5), 0.20425, delta=1e-4)
+        self.assertAlmostEqual(bh.calc_bh_resist(temperature=20, mass_flow_rate=0.5), 0.132623, delta=1e-6)
         self.assertAlmostEqual(bh.calc_pipe_cond_resist(), 0.07984, delta=1e-4)
         self.assertAlmostEqual(bh.calc_fluid_resist(temperature=20, mass_flow_rate=0.5), 0.006449, delta=1e-4)
         self.assertAlmostEqual(bh.calc_fluid_pipe_resist(temperature=20, mass_flow_rate=0.5), 0.086336, delta=1e-4)
@@ -162,7 +164,7 @@ class TestBorehole(unittest.TestCase):
             pipe_outer_diameter=0.042,
             pipe_dimension_ratio=11,
             length=100,
-            shank_space=0.01,
+            shank_space=0.03,
             pipe_conductivity=0.4,
             grout_conductivity=1.2,
             soil_conductivity=2.5,
@@ -171,7 +173,7 @@ class TestBorehole(unittest.TestCase):
             boundary_condition="uniform_borehole_wall_temp",
         )
 
-        self.assertAlmostEqual(bh.calc_bh_resist(temperature=20, mass_flow_rate=0.5), 0.20414, delta=1e-4)
+        self.assertAlmostEqual(bh.calc_bh_resist(temperature=20, mass_flow_rate=0.5), 0.132617, delta=1e-6)
         self.assertAlmostEqual(bh.calc_pipe_cond_resist(), 0.07984, delta=1e-4)
         self.assertAlmostEqual(bh.calc_fluid_resist(temperature=20, mass_flow_rate=0.5), 0.006449, delta=1e-4)
         self.assertAlmostEqual(bh.calc_fluid_pipe_resist(temperature=20, mass_flow_rate=0.5), 0.086336, delta=1e-4)
@@ -186,7 +188,7 @@ class TestBorehole(unittest.TestCase):
                 "pipe_outer_diameter": 0.042,
                 "pipe_dimension_ratio": 11,
                 "pipe_conductivity": 0.4,
-                "shank_space": 0.01,
+                "shank_space": 0.03,
             },
             "grout_conductivity": 1.2,
             "soil_conductivity": 2.5,
@@ -199,7 +201,7 @@ class TestBorehole(unittest.TestCase):
 
         # only pass flow rate, so pipe resistance should be computed in the process of this call
 
-        self.assertAlmostEqual(bh.calc_bh_resist(temperature=20, mass_flow_rate=0.5), 0.20425, delta=1e-4)
+        self.assertAlmostEqual(bh.calc_bh_resist(temperature=20, mass_flow_rate=0.5), 0.132623, delta=1e-6)
         self.assertAlmostEqual(bh.calc_pipe_cond_resist(), 0.07984, delta=1e-4)
         self.assertAlmostEqual(bh.calc_fluid_resist(temperature=20, mass_flow_rate=0.5), 0.006449, delta=1e-4)
         self.assertAlmostEqual(bh.calc_fluid_pipe_resist(temperature=20, mass_flow_rate=0.5), 0.086336, delta=1e-4)
@@ -212,7 +214,7 @@ class TestBorehole(unittest.TestCase):
 
         # only pass flow rate, so pipe resistance should be computed in the process of this call
 
-        self.assertAlmostEqual(bh_2.calc_bh_resist(temperature=20, mass_flow_rate=0.5), 0.20414, delta=1e-4)
+        self.assertAlmostEqual(bh_2.calc_bh_resist(temperature=20, mass_flow_rate=0.5), 0.132617, delta=1e-6)
         self.assertAlmostEqual(bh.calc_pipe_cond_resist(), 0.07984, delta=1e-4)
         self.assertAlmostEqual(bh.calc_fluid_resist(temperature=20, mass_flow_rate=0.5), 0.006449, delta=1e-4)
         self.assertAlmostEqual(bh.calc_fluid_pipe_resist(temperature=20, mass_flow_rate=0.5), 0.086336, delta=1e-4)

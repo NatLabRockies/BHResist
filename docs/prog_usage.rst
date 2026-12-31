@@ -16,6 +16,16 @@ concentration. For U-tubes, ``shank_space`` is the radial distance from the
 borehole center to a pipe center. In a symmetric single U-tube, this is half
 the center-to-center distance between legs.
 
+Lengths, diameters and thermal conductivities must be finite and positive.
+Pipe dimension ratios must be finite and greater than 2. U-tube legs may
+touch each other or the borehole wall, but cannot overlap or extend outside
+the borehole. Coaxial pipes must leave an open annulus and room for grout
+between the outer pipe and the borehole wall.
+
+These checks apply to direct constructors and dictionary inputs. If
+initialization fails, an existing :class:`bhr.borehole.Borehole` keeps
+its previous configuration.
+
 See :doc:`getting_started` for installation options.
 
 .. _single-example:

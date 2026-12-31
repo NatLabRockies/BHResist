@@ -3,6 +3,7 @@ from math import isfinite, log, pi
 from scp.base_fluid import BaseFluid
 
 from bhr.fluid import resolve_fluid
+from bhr.geometry import validate_pipe, validate_positive
 from bhr.utilities import inch_to_m, smoothing_function, validate_flow_rate
 
 
@@ -23,6 +24,8 @@ class Pipe:
         *,
         fluid: BaseFluid | None = None,
     ):
+        validate_positive("pipe_length", pipe_length)
+        validate_pipe(pipe_outer_diameter, pipe_dimension_ratio, pipe_conductivity)
         self.fluid = resolve_fluid(fluid_type, fluid_concentration, fluid=fluid)
 
         # ratio of outer diameter to wall thickness
@@ -30,7 +33,7 @@ class Pipe:
 
         # set diameters and thickness
         self.pipe_outer_diameter = pipe_outer_diameter
-        self.pipe_inner_diameter = self.pipe_outer_diameter * (1 - 2 / self.dimension_ratio)
+        self.pipe_inner_diameter = self.get_inner_dia(pipe_outer_diameter, pipe_dimension_ratio)
         self.thickness = self.pipe_outer_diameter / self.dimension_ratio
 
         # set length

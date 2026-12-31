@@ -2,6 +2,7 @@ from math import log, pi
 
 from scp.base_fluid import BaseFluid
 
+from bhr.geometry import validate_conductivities, validate_shank_space
 from bhr.u_tube import UTube
 from bhr.utilities import coth
 
@@ -46,6 +47,8 @@ class SingleUBorehole(UTube):
         :param fluid: existing SecondaryCoolantProps fluid instance, including a
                       user-defined fluid created by scp.get_fluid
         """
+        validate_shank_space(borehole_diameter, pipe_outer_diameter, shank_space, double=False)
+        validate_conductivities(grout_conductivity, soil_conductivity)
         super().__init__(
             pipe_outer_diameter,
             pipe_dimension_ratio,
