@@ -5,7 +5,7 @@ from scp.base_fluid import BaseFluid
 
 from bhr.coaxial_borehole import Coaxial
 from bhr.double_u_borehole import DoubleUTube
-from bhr.enums import BoreholeType, BoundaryCondition, DoubleUFlowConfiguration, DoubleUPipeInletArrangement
+from bhr.enums import BoreholeType, BoundaryCondition, DoubleUFlowConfiguration
 from bhr.report import (
     CoaxialHydraulics,
     CoaxialNetwork,
@@ -414,13 +414,10 @@ class Borehole:
                 network = SingleUNetwork(internal, r_v, coupling, 2 * local)
             else:
                 legs = 4
-                effective = self.calc_bh_resist(mass_flow_rate, temperature)
-                local = model.calc_bh_resist_local(circuit_flow, temperature)
-                internal = model.calc_internal_resist(circuit_flow, temperature)
-                if model.flow_configuration == DoubleUFlowConfiguration.SERIES:
-                    diagonal = model.pipe_inlet_arrangement == DoubleUPipeInletArrangement.DIAGONAL
-                    other = DoubleUPipeInletArrangement.ADJACENT if diagonal else DoubleUPipeInletArrangement.DIAGONAL
-                    other_internal = model.calc_internal_resist(circuit_flow, temperature, other)
+                local, internal, other_internal, effective = model._resistances_from_pipe(
+                    per_leg.fluid_pipe, r_v, self._boundary_condition
+                )
+                if other_internal is not None:
                     network = SeriesDoubleUNetwork(internal, r_v, other_internal)
                 else:
                     network = ParallelDoubleUNetwork(internal, r_v)

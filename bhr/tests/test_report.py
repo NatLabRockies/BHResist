@@ -127,6 +127,32 @@ def test_single_u_reuses_pipe_and_multipole_calculations(boundary):
 
 
 @pytest.mark.parametrize(
+    ("configuration", "boundary", "circuit_flow"),
+    [
+        ("PARALLEL", "uniform_heat_flux", 0.25),
+        ("PARALLEL", "uniform_borehole_wall_temp", 0.25),
+        ("SERIES", "uniform_borehole_wall_temp", 0.5),
+    ],
+)
+def test_double_u_reuses_pipe_and_multipole_calculations(configuration, boundary, circuit_flow):
+    inputs = json.loads((EXAMPLES / "double-u.json").read_text())
+    inputs["double_u_tube"]["flow_configuration"] = configuration
+    bh = Borehole()
+    bh.init_from_dict(inputs | {"boundary_condition": boundary})
+    model = bh._bh
+    for calculate in (bh.calc_bh_resist, bh.calc_resistance_report):
+        with (
+            patch.object(model, "calc_conv_resist", wraps=model.calc_conv_resist) as convection,
+            patch.object(model, "calc_cond_resist", wraps=model.calc_cond_resist) as conduction,
+            patch.object(model, "_b1_from_pipe_resistance", wraps=model._b1_from_pipe_resistance) as b1,
+        ):
+            calculate(0.5, 20)
+            convection.assert_called_once_with(circuit_flow, 20)
+            conduction.assert_called_once_with()
+            b1.assert_called_once_with(model.pipe_resist)
+
+
+@pytest.mark.parametrize(
     ("boundary", "effective"),
     [("uniform_heat_flux", 0.1088916205510458), ("uniform_borehole_wall_temp", 0.1087549836246332)],
 )
@@ -173,7 +199,7 @@ def test_report_requires_initialized_borehole():
         Borehole().calc_resistance_report(0.5, 20)
 
 
-@pytest.mark.parametrize("filename", ["single-u.json"])
+@pytest.mark.parametrize("filename", ["single-u.json", "double-u.json"])
 def test_report_rejects_invalid_boundary(filename):
     borehole = Borehole()
     borehole.init_from_dict(json.loads((EXAMPLES / filename).read_text()))
@@ -182,7 +208,9 @@ def test_report_rejects_invalid_boundary(filename):
         borehole.calc_resistance_report(0.5, 20)
 
 
-@pytest.mark.parametrize(("filename", "circuit_flow"), [("single-u.json", 0.5)])
+@pytest.mark.parametrize(
+    ("filename", "circuit_flow"), [("single-u.json", 0.5), ("double-u.json", 0.25)]
+)
 def test_report_tracks_replacement_fluid(filename, circuit_flow):
     borehole = Borehole()
     borehole.init_from_dict(json.loads((EXAMPLES / filename).read_text()))
