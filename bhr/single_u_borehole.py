@@ -5,7 +5,7 @@ from scp.base_fluid import BaseFluid
 from bhr.enums import BoundaryCondition
 from bhr.geometry import validate_conductivities, validate_shank_space
 from bhr.u_tube import UTube
-from bhr.utilities import coth
+from bhr.utilities import coth, validate_operating_point
 
 
 class SingleUBorehole(UTube):
@@ -44,7 +44,7 @@ class SingleUBorehole(UTube):
         :param soil_conductivity: ground thermal conductivity, W/(m-K)
         :param fluid_type: built-in fluid key accepted by scp.get_fluid;
                            omit when passing fluid
-        :param fluid_concentration: antifreeze fraction from 0 to 0.6; ignored for water
+        :param fluid_concentration: antifreeze fraction from 0 to 0.6, zero for water
         :param fluid: existing SecondaryCoolantProps fluid instance, including a
                       user-defined fluid created by scp.get_fluid
         """
@@ -219,12 +219,11 @@ class SingleUBorehole(UTube):
         :return: grout resistance ``R_g``, K/(W/m)
         """
 
-        if self.pipe_resist is None:
-            raise ValueError("Pipe resistance has not been calculated yet.")
-
         # Javed and Spitler (2017), Eq. 3 with N = 2: R_g = R_b - R_p / 2.
-        resist_bh_grout = self.calc_local_bh_resistance(m_dot, temp) - self.pipe_resist / 2.0
-        return resist_bh_grout
+        pipe_resist = self.calc_fluid_pipe_resist(m_dot, temp)
+        beta = self._beta_from_pipe_resistance(pipe_resist)
+        local = self._local_resistance(beta, self._multipole_factor(beta))
+        return local - pipe_resist / 2
 
     def calc_effective_bh_resistance_uhf(self, m_dot: float, temp: float) -> float:
         """
@@ -239,6 +238,7 @@ class SingleUBorehole(UTube):
         :return: effective borehole resistance ``R_b*`` under UHF, K/(W/m)
         """
 
+        validate_operating_point(self.fluid, m_dot, temp)
         r_p = self.calc_fluid_pipe_resist(m_dot, temp)
         r_v = self.bh_length / (m_dot * self.fluid.cp(temp))
         _, _, effective = self._resistances_from_pipe(r_p, r_v, BoundaryCondition.UNIFORM_HEAT_FLUX)
@@ -257,6 +257,7 @@ class SingleUBorehole(UTube):
         :return: effective borehole resistance ``R_b*`` under UBWT, K/(W/m)
         """
 
+        validate_operating_point(self.fluid, m_dot, temp)
         r_p = self.calc_fluid_pipe_resist(m_dot, temp)
         r_v = self.bh_length / (m_dot * self.fluid.cp(temp))
         _, _, effective = self._resistances_from_pipe(r_p, r_v, BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP)

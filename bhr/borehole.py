@@ -1,4 +1,3 @@
-from math import isfinite
 from typing import cast
 
 from scp.base_fluid import BaseFluid
@@ -20,13 +19,11 @@ from bhr.report import (
     UTubeHydraulics,
 )
 from bhr.single_u_borehole import SingleUBorehole
-from bhr.utilities import set_boundary_condition_enum, validate_flow_rate
+from bhr.utilities import OperatingPointError, set_boundary_condition_enum, validate_flow_rate, validate_operating_point
+
+__all__ = ["AnyBHType", "Borehole", "OperatingPointError"]
 
 AnyBHType = Coaxial | DoubleUTube | SingleUBorehole | None
-
-
-class OperatingPointError(ValueError):
-    """The requested temperature or flow is outside the model's range."""
 
 
 class Borehole:
@@ -66,7 +63,7 @@ class Borehole:
         :param soil_conductivity: ground thermal conductivity, in W/(m-K).
         :param fluid_type: built-in fluid key accepted by scp.get_fluid;
                            omit when passing fluid.
-        :param fluid_concentration: mixture concentration fraction for a built-in fluid, from 0 to 0.6.
+        :param fluid_concentration: mixture fraction from 0 to 0.6, zero for water.
         :param boundary_condition: borehole wall boundary condition. "UNIFORM_HEAT_FLUX" or "UNIFORM_BOREHOLE_WALL_TEMP"
         :param fluid: existing SecondaryCoolantProps fluid instance, including a
                       user-defined fluid created by scp.get_fluid.
@@ -128,7 +125,7 @@ class Borehole:
         :param soil_conductivity: ground thermal conductivity, in W/(m-K).
         :param fluid_type: built-in fluid key accepted by scp.get_fluid;
                            omit when passing fluid.
-        :param fluid_concentration: mixture concentration fraction for a built-in fluid, from 0 to 0.6.
+        :param fluid_concentration: mixture fraction from 0 to 0.6, zero for water.
         :param boundary_condition: borehole wall boundary condition. "UNIFORM_HEAT_FLUX" or "UNIFORM_BOREHOLE_WALL_TEMP"
         :param fluid: existing SecondaryCoolantProps fluid instance, including a
                       user-defined fluid created by scp.get_fluid.
@@ -197,7 +194,7 @@ class Borehole:
         :param soil_conductivity: ground thermal conductivity, in W/(m-K).
         :param fluid_type: built-in fluid key accepted by scp.get_fluid;
                            omit when passing fluid.
-        :param fluid_concentration: mixture concentration fraction for a built-in fluid, from 0 to 0.6.
+        :param fluid_concentration: mixture fraction from 0 to 0.6, zero for water.
         :param boundary_condition: borehole wall boundary condition. "UNIFORM_HEAT_FLUX" or "UNIFORM_BOREHOLE_WALL_TEMP"
         :param fluid: existing SecondaryCoolantProps fluid instance, including a
                       user-defined fluid created by scp.get_fluid.
@@ -338,6 +335,7 @@ class Borehole:
 
         :param mass_flow_rate: total borehole mass flow rate, in kg/s
         :param temperature: average fluid temperature, in Celsius
+        :raises OperatingPointError: if flow is invalid or temperature is outside the fluid range
         :return: effective borehole resistance, in K/(W/m)
         """
 
@@ -350,7 +348,7 @@ class Borehole:
         if self._boundary_condition == BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP:
             return self._bh.calc_effective_bh_resistance_ubwt(mass_flow_rate, temperature)
 
-        raise NotImplementedError(f'Boundary Condition: "{self._boundary_condition}" implemented.')
+        raise NotImplementedError(f'Boundary Condition: "{self._boundary_condition}" not implemented.')
 
     def calc_resistance_report(self, mass_flow_rate: float, temperature: float) -> ResistanceReport:
         """
@@ -363,11 +361,8 @@ class Borehole:
         model = self._bh
         if model is None:
             raise TypeError("Borehole not initialized")
-        if not isfinite(mass_flow_rate) or mass_flow_rate <= 0:
-            raise OperatingPointError("Total mass flow rate must be finite and positive (kg/s)")
         fluid = model.fluid
-        if not fluid.t_min <= temperature <= fluid.t_max:
-            raise OperatingPointError(f"Mean fluid temperature must be between {fluid.t_min} and {fluid.t_max} °C")
+        validate_operating_point(fluid, mass_flow_rate, temperature)
 
         circuit_flow = model.u_tube_mass_flow(mass_flow_rate) if isinstance(model, DoubleUTube) else mass_flow_rate
         r_v = model.length / (circuit_flow * fluid.cp(temperature))

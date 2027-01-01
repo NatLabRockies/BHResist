@@ -6,7 +6,7 @@ from scp.base_fluid import BaseFluid
 from bhr.enums import BoundaryCondition, DoubleUFlowConfiguration, DoubleUPipeInletArrangement
 from bhr.geometry import validate_conductivities, validate_shank_space
 from bhr.u_tube import UTube
-from bhr.utilities import coth, validate_flow_rate
+from bhr.utilities import coth, validate_flow_rate, validate_operating_point
 
 
 class DoubleUTube(UTube):
@@ -64,7 +64,7 @@ class DoubleUTube(UTube):
         :param soil_conductivity: ground thermal conductivity, W/(m-K)
         :param fluid_type: built-in fluid key accepted by scp.get_fluid;
                            omit when passing fluid
-        :param fluid_concentration: antifreeze fraction from 0 to 0.6; ignored for water
+        :param fluid_concentration: antifreeze fraction from 0 to 0.6, zero for water
         :param fluid: existing SecondaryCoolantProps fluid instance, including a
                       user-defined fluid created by scp.get_fluid
         :param flow_configuration: ``"PARALLEL"`` (default) or ``"SERIES"``, case-insensitive.
@@ -416,6 +416,7 @@ class DoubleUTube(UTube):
         return self._effective_resistance(m_dot, temp, BoundaryCondition.UNIFORM_BOREHOLE_WALL_TEMP)
 
     def _effective_resistance(self, m_dot: float, temp: float, boundary: BoundaryCondition) -> float:
+        validate_operating_point(self.fluid, m_dot, temp)
         circuit_flow = self.u_tube_mass_flow(m_dot)
         pipe_resist = self.calc_fluid_pipe_resist(circuit_flow, temp)
         r_v = self.bh_length / (circuit_flow * self.fluid.cp(temp))

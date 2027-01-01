@@ -34,6 +34,7 @@ class Pipe:
         # set diameters and thickness
         self.pipe_outer_diameter = pipe_outer_diameter
         self.pipe_inner_diameter = self.get_inner_dia(pipe_outer_diameter, pipe_dimension_ratio)
+        self._log_diameter_ratio = log(self.pipe_outer_diameter / self.pipe_inner_diameter)
         self.thickness = self.pipe_outer_diameter / self.dimension_ratio
 
         # set length
@@ -216,12 +217,12 @@ class Pipe:
         :param m_dot: mass flow rate, kg/s
         :param temp: temperature, C
         :return: pressure loss, Pa
+        :raises ValueError: if the mass flow rate is negative or nonfinite
         """
 
-        if m_dot <= 0:
-            return 0
-
         re = self.mdot_to_re(m_dot, temp)
+        if re == 0:
+            return 0.0
         term_1 = self.friction_factor(re) * self.pipe_length / self.pipe_inner_diameter
         term_2 = (self.fluid.density(temp) * self.mdot_to_velocity(m_dot, temp) ** 2) / 2
 
@@ -234,8 +235,10 @@ class Pipe:
         :param v_dot: volume flow rate, m3/s
         :param temp: temperature, C
         :return: pressure loss, Pa
+        :raises ValueError: if the volumetric flow rate is negative or nonfinite
         """
 
+        validate_flow_rate("v_dot", v_dot)
         m_dot = self.fluid.density(temp) * v_dot
         return self.pressure_loss(m_dot, temp)
 
@@ -281,7 +284,7 @@ class Pipe:
         :return: conduction resistance, K/(W/m)
         """
 
-        return log(self.pipe_outer_diameter / self.pipe_inner_diameter) / (2 * pi * self.pipe_conductivity)
+        return self._log_diameter_ratio / (2 * pi * self.pipe_conductivity)
 
     def calc_conv_resist(self, m_dot: float, temp: float) -> float:
         """

@@ -130,7 +130,7 @@ class TestBorehole(unittest.TestCase):
         )
 
         bh._boundary_condition = None
-        with self.assertRaisesRegex(NotImplementedError, "Boundary Condition"):
+        with self.assertRaisesRegex(NotImplementedError, 'Boundary Condition: "None" not implemented'):
             bh.calc_bh_resist(mass_flow_rate=0.5, temperature=20)
 
         bh._bh_type = None

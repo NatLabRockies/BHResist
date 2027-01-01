@@ -206,7 +206,14 @@ class TestPipe(unittest.TestCase):
         tol = 1
         self.assertAlmostEqual(pipe.pressure_loss(0.5, 20), 33533, delta=tol)
         self.assertEqual(pipe.pressure_loss(0, 20), 0)
-        self.assertEqual(pipe.pressure_loss(-0.5, 20), 0)
+        self.assertEqual(pipe.pressure_loss_v_dot(0, 20), 0)
+
+    def test_pressure_loss_rejects_invalid_flow(self):
+        pipe = Pipe(**self.inputs)
+        for method, name in [(pipe.pressure_loss, "m_dot"), (pipe.pressure_loss_v_dot, "v_dot")]:
+            for flow in (-0.5, float("-inf"), float("inf"), float("nan"), True, False):
+                with self.subTest(method=method.__name__, flow=flow), self.assertRaisesRegex(ValueError, name):
+                    method(flow, 20)
 
     def test_single_u_pressure_loss_per_meter(self):
         # One-inch DR-11 pipe, both legs of a 100 m borehole, 10 L/min.

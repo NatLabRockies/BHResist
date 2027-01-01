@@ -27,6 +27,21 @@ class TestCoaxialBorehole(TestCase):
         coax = Coaxial(**self.inputs)
         self.assertEqual(coax.borehole_diameter, 0.115)
 
+    def test_conductivity_changes_match_fresh_model(self):
+        coax = Coaxial(**self.inputs)
+        original = coax.calc_branches(0.5, 20)
+        coax.inner_pipe.pipe_conductivity = 0.8
+        coax.outer_pipe.pipe_conductivity = 0.5
+        coax.grout_conductivity = 2.1
+        changes = {"inner_pipe_conductivity": 0.8, "outer_pipe_conductivity": 0.5, "grout_conductivity": 2.1}
+        updated = Coaxial(**(self.inputs | changes))
+        self.assertNotEqual(coax.calc_branches(0.5, 20), original)
+        self.assertEqual(coax.calc_cond_resist(), updated.calc_cond_resist())
+        self.assertEqual(coax.calc_branches(0.5, 20), updated.calc_branches(0.5, 20))
+        self.assertEqual(coax.calc_fluid_pipe_resist(0.5, 20), updated.calc_fluid_pipe_resist(0.5, 20))
+        for method in ("calc_effective_bh_resistance_uhf", "calc_effective_bh_resistance_ubwt"):
+            self.assertEqual(getattr(coax, method)(0.5, 20), getattr(updated, method)(0.5, 20))
+
     def test_invalid_annulus_diameters(self):
         for field in ("inner_pipe_outer_diameter", "outer_pipe_outer_diameter"):
             for value in (0.0, -0.01, float("nan"), float("inf"), float("-inf")):
